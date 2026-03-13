@@ -5,6 +5,7 @@ from typing import Any
 
 _EXPORT_MAP = {
     "get_xhs_note_info": ("adapters.xhs.article", "get_xhs_note_info"),
+    "get_xhs_note_payload": ("adapters.xhs.article", "get_xhs_note_payload"),
 }
 
 __all__ = list(_EXPORT_MAP.keys())

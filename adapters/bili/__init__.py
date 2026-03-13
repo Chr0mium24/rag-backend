@@ -4,6 +4,7 @@ from importlib import import_module
 from typing import Any
 
 _EXPORT_MAP = {
+    "get_video_payload": ("adapters.bili.subtitle", "get_video_payload"),
     "get_video_subtitle": ("adapters.bili.subtitle", "get_video_subtitle"),
     "get_video_subtitle_text": ("adapters.bili.subtitle", "get_video_subtitle_text"),
 }

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
+from urllib.parse import urlparse
 
 from adapters.common import (
     AdapterError,
@@ -25,6 +26,38 @@ class WechatBaseResp(TypedDict, total=False):
 
 class WechatArticleJson(TypedDict, total=False):
     base_resp: WechatBaseResp
+
+
+class WechatArticlePayload(TypedDict):
+    provider: Literal["wechat"]
+    input: str
+    route: Literal["url"]
+    warnings: list[str]
+    format: str
+    data: dict[str, Any]
+
+
+def _is_http_url(value: str) -> bool:
+    parsed = urlparse(value)
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+
+def _validate_wechat_url(url: str) -> None:
+    if not _is_http_url(url):
+        raise AdapterInputError(
+            message="wechat input must be a URL",
+            provider="wechat",
+            operation="validate_input",
+            details={"input": url},
+        )
+    host = (urlparse(url).netloc or "").lower()
+    if "mp.weixin.qq.com" not in host:
+        raise AdapterInputError(
+            message="wechat URL host is not supported",
+            provider="wechat",
+            operation="validate_input",
+            details={"input": url},
+        )
 
 
 def _looks_like_shell_html(html: str) -> bool:
@@ -87,6 +120,7 @@ def get_wechat_article_content(
     base_url: str | None = None,
     timeout: int = 30,
 ) -> str | WechatArticleJson:
+    _validate_wechat_url(url)
     if fmt not in SUPPORTED_FORMATS:
         raise AdapterInputError(
             message="Unsupported wechat download format",
@@ -172,7 +206,7 @@ def download_wechat_article(
     out_path = Path(output_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if fmt == "json":
+    if isinstance(content, dict):
         out_path.write_text(
             json.dumps(content, ensure_ascii=False, indent=2),
             encoding="utf-8",
@@ -180,3 +214,27 @@ def download_wechat_article(
     else:
         out_path.write_text(str(content), encoding="utf-8")
     return out_path
+
+
+def get_wechat_article_payload(
+    url: str,
+    fmt: str = "json",
+    base_url: str | None = None,
+    timeout: int = 30,
+) -> WechatArticlePayload:
+    content = get_wechat_article_content(url=url, fmt=fmt, base_url=base_url, timeout=timeout)
+    if isinstance(content, dict):
+        final_format = "json"
+        data: dict[str, Any] = content
+    else:
+        # fmt=auto may return html/text; wrap as json object for unified schema.
+        final_format = "text" if fmt == "text" else ("markdown" if fmt == "markdown" else "html")
+        data = {"content": content}
+    return {
+        "provider": "wechat",
+        "input": url,
+        "route": "url",
+        "warnings": [],
+        "format": final_format,
+        "data": data,
+    }

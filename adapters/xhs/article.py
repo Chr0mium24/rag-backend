@@ -6,10 +6,12 @@ import sys
 import threading
 import types
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
+from urllib.parse import urlparse
 
 from adapters.common import (
     AdapterConfigError,
+    AdapterInputError,
     AdapterResponseError,
     ensure_vendor_on_path,
     get_env,
@@ -35,6 +37,37 @@ class XHSNoteInfo(TypedDict):
     image_urls: list[str]
     video_url: str | None
     raw: dict[str, Any]
+
+
+class XHSNotePayload(TypedDict):
+    provider: Literal["xhs"]
+    input: str
+    route: Literal["url"]
+    warnings: list[str]
+    data: XHSNoteInfo
+
+
+def _is_http_url(value: str) -> bool:
+    parsed = urlparse(value)
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+
+def _validate_note_url(note_url: str) -> None:
+    if not _is_http_url(note_url):
+        raise AdapterInputError(
+            message="xhs input must be a URL",
+            provider="xhs",
+            operation="validate_input",
+            details={"input": note_url},
+        )
+    host = (urlparse(note_url).netloc or "").lower()
+    if "xiaohongshu.com" not in host and "xhslink.com" not in host:
+        raise AdapterInputError(
+            message="xhs URL host is not supported",
+            provider="xhs",
+            operation="validate_input",
+            details={"input": note_url},
+        )
 
 
 def _pick_image_urls(note_card: dict[str, Any]) -> list[str]:
@@ -160,6 +193,7 @@ def get_xhs_note_info(
     cookies_str: str | None = None,
     proxies: dict[str, str] | None = None,
 ) -> XHSNoteInfo:
+    _validate_note_url(note_url)
     cookies = cookies_str or get_env(XHS_COOKIES_ENV)
     if not cookies:
         raise AdapterConfigError(
@@ -211,4 +245,19 @@ def get_xhs_note_info(
         "image_urls": _pick_image_urls(note_card),
         "video_url": _pick_video_url(note_card),
         "raw": raw,
+    }
+
+
+def get_xhs_note_payload(
+    note_url: str,
+    cookies_str: str | None = None,
+    proxies: dict[str, str] | None = None,
+) -> XHSNotePayload:
+    data = get_xhs_note_info(note_url=note_url, cookies_str=cookies_str, proxies=proxies)
+    return {
+        "provider": "xhs",
+        "input": note_url,
+        "route": "url",
+        "warnings": [],
+        "data": data,
     }

@@ -9,6 +9,13 @@
 3. adapter 领域错误不允许直接抛裸 `RuntimeError` / `ValueError`。
 4. 对外接口保持稳定、显式。
 5. 结构化返回优先补 `TypedDict`。
+6. adapter 只做 provider 能力，不做跨类型总路由。
+
+## 路由分层（新增）
+- adapter 层只做“单 provider 内部解析”。
+- 输入解析顺序建议：先 URL，再 provider 的短标识（如 B 站 BV）。
+- 跨 provider 的分流（bili/xhs/wechat/base64 文件等）必须放在 `app/router.py`，不要放在 `adapters/*`。
+- 约束：adapter 禁止出现总路由函数（如 `route`/`dispatch`/`ocr_text` 这类聚合入口）。
 
 ## 必须复用的共享组件
 - `adapters/common/http.py`
@@ -58,11 +65,22 @@
 1. 保留每个 adapter 的自然返回形态（不要强行统一成同一大字典）。
 2. 结构化字典返回补 `TypedDict`。
 3. 简单文本结果继续返回 `str`。
+4. 如果需要统一返回结构，建议提供 `*_payload` 方法并保持形态一致。
 
 当前类型示例：
 - `adapters.bili.subtitle.BiliSubtitleResult`
 - `adapters.xhs.article.XHSNoteInfo`
 - `adapters.wechat.article.WechatArticleJson`
+- `adapters.bili.subtitle.BiliVideoPayload`
+- `adapters.xhs.article.XHSNotePayload`
+- `adapters.wechat.article.WechatArticlePayload`
+
+统一 payload 建议字段：
+- `provider`
+- `input`
+- `route`
+- `warnings`
+- `data`
 
 微信公众号建议默认使用 `fmt="auto"`：优先 `html`，遇到壳页面自动回退 `json`。
 
@@ -87,7 +105,21 @@
 ## 校验命令
 ```bash
 python3 -m py_compile adapters/common/*.py adapters/*/*.py mytest/task/run_urls.py
+uv run python scripts/lint_adapter_rules.py
 uv run python mytest/task/run_urls.py
+```
+
+## Linter 强制（推荐）
+项目已提供自定义规则检查脚本：`scripts/lint_adapter_rules.py`。  
+检查项：
+- 禁止 provider adapter 直接使用 `requests.*`
+- 禁止 provider adapter 抛 `RuntimeError` / `ValueError`
+- 禁止在 provider adapter 定义总路由函数（`route` / `router` / `dispatch` / `ocr_text`）
+
+建议在 CI 中加入：
+```bash
+python3 -m py_compile adapters/common/*.py adapters/*/*.py
+uv run python scripts/lint_adapter_rules.py
 ```
 
 ## 代码评审拒绝条件
@@ -96,3 +128,4 @@ uv run python mytest/task/run_urls.py
 - 新增裸 `RuntimeError` / `ValueError` 处理 adapter 领域错误
 - 新增对外结构化返回但未补 `TypedDict`
 - 新增 vendor 逻辑依赖全局 `cwd`
+- 新增 adapter 总路由函数（跨 provider 分流）

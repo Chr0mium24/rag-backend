@@ -4,11 +4,14 @@ from importlib import import_module
 from typing import Any
 
 _EXPORT_MAP = {
+    "get_video_payload": ("adapters.bili", "get_video_payload"),
     "get_video_subtitle": ("adapters.bili", "get_video_subtitle"),
     "get_video_subtitle_text": ("adapters.bili", "get_video_subtitle_text"),
     "get_xhs_note_info": ("adapters.xhs", "get_xhs_note_info"),
+    "get_xhs_note_payload": ("adapters.xhs", "get_xhs_note_payload"),
     "get_wechat_article_content": ("adapters.wechat", "get_wechat_article_content"),
     "download_wechat_article": ("adapters.wechat", "download_wechat_article"),
+    "get_wechat_article_payload": ("adapters.wechat", "get_wechat_article_payload"),
     "ocr_text_from_file": ("adapters.ocr", "ocr_text_from_file"),
     "ocr_text_from_path": ("adapters.ocr", "ocr_text_from_path"),
     "ocr_text_from_url": ("adapters.ocr", "ocr_text_from_url"),
