@@ -1,0 +1,9 @@
+[submodule "vendors/xhs"]
+	path = vendors/xhs
+	url = https://github.com/cv-cat/Spider_XHS.git
+[submodule "vendors/bilibili"]
+	path = vendors/bilibili
+	url = https://github.com/Nemo2011/bilibili-api.git
+[submodule "vendors/wechat-article"]
+	path = vendors/wechat-article
+	url = https://github.com/wechat-article/wechat-article-exporter.git
