@@ -58,7 +58,7 @@ def _guess_route(raw: str) -> tuple[ProviderOrUnknown, str]:
             return "wechat", "url"
         if _looks_like_image_url(raw):
             return "ocr", "url"
-        return "unknown", "url"
+        return "jina", "url"
     if BVID_PATTERN.fullmatch(raw):
         return "bili", "bvid"
     return "unknown", "text"
@@ -205,11 +205,13 @@ def process_text(text: str) -> AppResult:
                     route="url",
                     data={"text": ocr_text},
                 )
-            raise AdapterInputError(
-                message="Unsupported URL host.",
-                provider="app",
-                operation="process_text",
-                details={"host": host},
+            payload = adapters.get_jina_url_payload(raw)
+            return _success(
+                provider="jina",
+                input_text=raw,
+                route=payload.get("route", "url"),
+                data=dict(payload["data"]),
+                warnings=list(payload.get("warnings", [])),
             )
 
         if BVID_PATTERN.fullmatch(raw):
@@ -226,7 +228,9 @@ def process_text(text: str) -> AppResult:
             message="Unsupported text input.",
             provider="app",
             operation="process_text",
-            details={"hint": "expect bilibili url/bvid, xhs url, wechat url, or image url"},
+            details={
+                "hint": "expect bilibili url/bvid, xhs url, wechat url, image url, or generic http/https url",
+            },
         )
     except Exception as exc:  # noqa: BLE001
         return _failure(

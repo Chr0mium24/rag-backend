@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, Literal, TypeAlias, TypedDict
 
 
-ProviderKind: TypeAlias = Literal["bili", "xhs", "wechat", "ocr"]
+ProviderKind: TypeAlias = Literal["bili", "xhs", "wechat", "ocr", "jina"]
 ProviderOrUnknown: TypeAlias = ProviderKind | Literal["unknown"]
 
 

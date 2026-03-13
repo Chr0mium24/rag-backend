@@ -55,6 +55,13 @@ class BiliStreamItem(TypedDict):
     backup_urls: list[str]
 
 
+class BiliDirectLinks(TypedDict):
+    playback: str | None
+    mixed: str | None
+    video: str | None
+    audio: str | None
+
+
 class BiliVideoPayloadData(TypedDict):
     bvid: str
     aid: int | None
@@ -72,6 +79,7 @@ class BiliVideoPayloadData(TypedDict):
     up_homepage: str | None
     subtitle: BiliSubtitleResult
     streams: list[BiliStreamItem]
+    direct_links: BiliDirectLinks
 
 
 class BiliVideoPayload(TypedDict):
@@ -160,24 +168,86 @@ def _normalize_subtitle_url(url: str) -> str:
     return url
 
 
+def _normalized_subtitle_text(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    return value.strip().lower()
+
+
+def _is_ai_subtitle(item: dict[str, Any]) -> bool:
+    lan = _normalized_subtitle_text(item.get("lan"))
+    lan_doc = _normalized_subtitle_text(item.get("lan_doc"))
+    return ("ai" in lan) or ("自动" in lan_doc) or ("ai" in lan_doc)
+
+
+def _is_zh_subtitle(item: dict[str, Any]) -> bool:
+    lan = _normalized_subtitle_text(item.get("lan"))
+    lan_doc = _normalized_subtitle_text(item.get("lan_doc"))
+    return lan.startswith("zh") or ("中文" in lan_doc)
+
+
+def _subtitle_priority(
+    item: dict[str, Any],
+    *,
+    prefer_lang: str | None,
+    default_lan: str | None,
+    default_lan_doc: str | None,
+) -> tuple[int, int, int, int, int]:
+    lan = item.get("lan")
+    lan_doc = item.get("lan_doc")
+    matched_prefer = int(bool(prefer_lang) and (prefer_lang in {lan, lan_doc}))
+    matched_default = int(bool(default_lan or default_lan_doc) and (lan == default_lan or lan_doc == default_lan_doc))
+    zh = int(_is_zh_subtitle(item))
+    ai = int(_is_ai_subtitle(item))
+    zh_non_ai = int(bool(zh) and not bool(ai))
+    non_ai = int(not bool(ai))
+    return (matched_prefer, zh_non_ai, matched_default, zh, non_ai)
+
+
+def _subtitle_identity(item: dict[str, Any]) -> str:
+    return "|".join(
+        [
+            str(item.get("lan") or ""),
+            str(item.get("lan_doc") or ""),
+            str(item.get("id") or ""),
+            str(item.get("subtitle_url") or ""),
+        ]
+    )
+
+
+def _subtitle_sort_key(
+    item: dict[str, Any],
+    *,
+    prefer_lang: str | None,
+    default_lan: str | None,
+    default_lan_doc: str | None,
+) -> tuple[int, int, int, int, int, str]:
+    p0, p1, p2, p3, p4 = _subtitle_priority(
+        item,
+        prefer_lang=prefer_lang,
+        default_lan=default_lan,
+        default_lan_doc=default_lan_doc,
+    )
+    return (-p0, -p1, -p2, -p3, -p4, _subtitle_identity(item))
+
+
 def _pick_subtitle_item(
     subtitle_meta: list[dict[str, Any]],
     subtitle_info: dict[str, Any],
     prefer_lang: str | None,
 ) -> dict[str, Any]:
-    if prefer_lang:
-        for item in subtitle_meta:
-            if prefer_lang in {item.get("lan"), item.get("lan_doc")}:
-                return item
-
     default_lan = subtitle_info.get("lan")
     default_lan_doc = subtitle_info.get("lan_doc")
-    if default_lan or default_lan_doc:
-        for item in subtitle_meta:
-            if item.get("lan") == default_lan or item.get("lan_doc") == default_lan_doc:
-                return item
-
-    return subtitle_meta[0]
+    ordered = sorted(
+        subtitle_meta,
+        key=lambda item: _subtitle_sort_key(
+            item,
+            prefer_lang=prefer_lang,
+            default_lan=default_lan,
+            default_lan_doc=default_lan_doc,
+        ),
+    )
+    return ordered[0]
 
 
 def _fetch_view_data(bvid: str) -> dict[str, Any]:
@@ -248,6 +318,18 @@ def _fetch_player_data(bvid: str, aid: int | None, cid: int) -> dict[str, Any]:
     ) from last_exc
 
 
+def _normalize_subtitle_text_lines(segments: list[SubtitleSegment]) -> str:
+    lines: list[str] = []
+    for segment in segments:
+        content = segment.get("content", "").strip()
+        if not content:
+            continue
+        if lines and lines[-1] == content:
+            continue
+        lines.append(content)
+    return "\n".join(lines)
+
+
 def _build_subtitle_result(
     *,
     bvid: str,
@@ -301,7 +383,7 @@ def _build_subtitle_result(
         for segment in body
         if isinstance(segment, dict)
     ]
-    text = "\n".join(segment["content"] for segment in segments if segment["content"])
+    text = _normalize_subtitle_text_lines(segments)
     return {
         "bvid": bvid,
         "cid": cid,
@@ -347,6 +429,38 @@ def _fetch_playurl_data(bvid: str, aid: int | None, cid: int) -> dict[str, Any]:
         operation="playurl",
         details={"bvid": bvid, "aid": aid, "cid": cid, "error": str(last_exc)},
     ) from last_exc
+
+
+def _stream_sort_key(item: BiliStreamItem) -> tuple[int, int, int, str]:
+    type_rank = {"mixed": 0, "video": 1, "audio": 2}.get(item["stream_type"], 3)
+    stream_id = item.get("stream_id")
+    bandwidth = item.get("bandwidth")
+    return (
+        type_rank,
+        -(bandwidth if isinstance(bandwidth, int) else -1),
+        -(stream_id if isinstance(stream_id, int) else -1),
+        item.get("url", ""),
+    )
+
+
+def _pick_direct_link(streams: list[BiliStreamItem], stream_type: Literal["video", "audio", "mixed"]) -> str | None:
+    filtered = [item for item in streams if item.get("stream_type") == stream_type and item.get("url")]
+    if not filtered:
+        return None
+    best = sorted(filtered, key=_stream_sort_key)[0]
+    return best.get("url")
+
+
+def _build_direct_links(streams: list[BiliStreamItem]) -> BiliDirectLinks:
+    mixed = _pick_direct_link(streams, "mixed")
+    video = _pick_direct_link(streams, "video")
+    audio = _pick_direct_link(streams, "audio")
+    return {
+        "playback": mixed or video,
+        "mixed": mixed,
+        "video": video,
+        "audio": audio,
+    }
 
 
 def _extract_stream_items(playurl_data: dict[str, Any]) -> list[BiliStreamItem]:
@@ -422,7 +536,7 @@ def _extract_stream_items(playurl_data: dict[str, Any]) -> list[BiliStreamItem]:
                     "backup_urls": backup_urls,
                 }
             )
-    return streams
+    return sorted(streams, key=_stream_sort_key)
 
 
 def _build_up_homepage(owner: dict[str, Any]) -> str | None:
@@ -476,6 +590,7 @@ def get_video_payload(
     page, cid = _pick_page(pages, page_index)
     aid = view_data.get("aid")
     owner = view_data.get("owner") or {}
+    video_page_url = normalized_input if route == "url" else _build_video_page_url(bvid, page_index)
     warnings: list[str] = []
 
     try:
@@ -505,6 +620,7 @@ def get_video_payload(
         streams = _extract_stream_items(playurl_data)
     except AdapterError as exc:
         warnings.append(str(exc))
+    direct_links = _build_direct_links(streams)
 
     return {
         "provider": "bili",
@@ -517,9 +633,7 @@ def get_video_payload(
             "cid": cid,
             "page_index": page_index,
             "page_part": page.get("part") if isinstance(page.get("part"), str) else "",
-            "video_page_url": normalized_input
-            if route == "url"
-            else _build_video_page_url(bvid, page_index),
+            "video_page_url": video_page_url,
             "title": view_data.get("title", ""),
             "description": view_data.get("desc", ""),
             "cover_url": view_data.get("pic"),
@@ -532,5 +646,6 @@ def get_video_payload(
             "up_homepage": _build_up_homepage(owner),
             "subtitle": subtitle,
             "streams": streams,
+            "direct_links": direct_links,
         },
     }

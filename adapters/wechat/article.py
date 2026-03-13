@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 from typing import Any, Literal, TypedDict
 from urllib.parse import urlparse
 
@@ -17,6 +18,9 @@ DEFAULT_BASE_URL = "https://down.mptext.top"
 DOWNLOAD_PATH = "/api/public/v1/download"
 SUPPORTED_FORMATS = {"auto", "html", "markdown", "text", "json"}
 REQUEST_FORMATS = {"html", "markdown", "text", "json"}
+_IMAGE_EXT_PATTERN = re.compile(r"\.(?:png|jpe?g|webp|gif|bmp|tiff?)(?:[?#].*)?$", re.IGNORECASE)
+_URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+_IMG_SRC_PATTERN = re.compile(r"<img\b[^>]*\bsrc=[\"'](?P<src>https?://[^\"']+)[\"']", re.IGNORECASE)
 
 
 class WechatBaseResp(TypedDict, total=False):
@@ -79,6 +83,67 @@ def _extract_text_from_json(data: dict[str, Any]) -> str:
         if isinstance(value, str) and value.strip():
             return value
     return ""
+
+
+def _looks_like_image_url(url: str) -> bool:
+    parsed = urlparse(url)
+    host = (parsed.netloc or "").lower()
+    if "mmbiz.qpic.cn" in host:
+        return True
+    if "wx_fmt=" in url.lower():
+        return True
+    path = parsed.path or ""
+    if _IMAGE_EXT_PATTERN.search(path):
+        return True
+    return False
+
+
+def _dedupe_keep_order(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for value in values:
+        if value in seen:
+            continue
+        seen.add(value)
+        result.append(value)
+    return result
+
+
+def _extract_image_urls_from_json(data: dict[str, Any]) -> list[str]:
+    urls: list[str] = []
+    for key in ("cdn_url", "cover", "cover_url"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip() and _looks_like_image_url(value.strip()):
+            urls.append(value.strip())
+
+    def _iter_strings(value: Any):
+        if isinstance(value, str):
+            yield value
+            return
+        if isinstance(value, dict):
+            for item in value.values():
+                yield from _iter_strings(item)
+            return
+        if isinstance(value, list):
+            for item in value:
+                yield from _iter_strings(item)
+
+    for text in _iter_strings(data):
+        content = text.strip()
+        if not content:
+            continue
+        if _looks_like_image_url(content):
+            urls.append(content)
+        for match in _IMG_SRC_PATTERN.finditer(content):
+            src = (match.group("src") or "").strip()
+            if src and _looks_like_image_url(src):
+                urls.append(src)
+        for candidate in _URL_PATTERN.findall(content):
+            candidate = candidate.strip()
+            if candidate and _looks_like_image_url(candidate):
+                urls.append(candidate)
+
+    return _dedupe_keep_order(urls)
 
 
 def _get_base_url(base_url: str | None = None) -> str:
@@ -225,7 +290,9 @@ def get_wechat_article_payload(
     content = get_wechat_article_content(url=url, fmt=fmt, base_url=base_url, timeout=timeout)
     if isinstance(content, dict):
         final_format = "json"
-        data: dict[str, Any] = content
+        data: dict[str, Any] = dict(content)
+        data["image_urls"] = _extract_image_urls_from_json(data)
+        data["image_count"] = len(data["image_urls"])
     else:
         # fmt=auto may return html/text; wrap as json object for unified schema.
         final_format = "text" if fmt == "text" else ("markdown" if fmt == "markdown" else "html")

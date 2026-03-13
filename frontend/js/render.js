@@ -11,6 +11,26 @@ function escapeAttr(str) {
   return escapeHtml(str);
 }
 
+function renderAnchor(url, label) {
+  if (!url) return "";
+  return `<a href="${escapeAttr(url)}" target="_blank" rel="noreferrer" class="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-900">${escapeHtml(label)}</a>`;
+}
+
+function markdownToHtml(markdownText) {
+  const source = String(markdownText || "");
+  if (!source) return "";
+  const markedApi = globalThis.marked;
+  if (!markedApi || typeof markedApi.parse !== "function") {
+    return `<pre class="max-h-72 overflow-auto border border-neutral-200 bg-neutral-50 p-3 font-mono text-xs text-neutral-800">${escapeHtml(source)}</pre>`;
+  }
+  const rawHtml = markedApi.parse(source, { gfm: true, breaks: true });
+  const purifier = globalThis.DOMPurify;
+  if (purifier && typeof purifier.sanitize === "function") {
+    return purifier.sanitize(rawHtml);
+  }
+  return rawHtml;
+}
+
 export function setStatus(dom, text) {
   dom.statusText.textContent = text;
 }
@@ -46,16 +66,31 @@ function renderProviderData(result) {
   const d = result.data || {};
 
   if (p === "bili") {
+    const direct = d.direct_links || {};
+    const subtitleText = d.subtitle?.text || "";
     return `
       <div class="border border-neutral-200 p-4">
         <div class="text-lg font-bold tracking-tight">${escapeHtml(d.title || "")}</div>
         <div class="mt-1 text-sm text-neutral-500">${escapeHtml(d.up_name || "")}</div>
-        ${d.cover_url ? `<img src="${escapeAttr(d.cover_url)}" alt="cover" class="mt-3 max-h-64 border border-neutral-200 object-cover" />` : ""}
+        <div class="mt-3 grid gap-2 text-xs text-neutral-700">
+          ${renderAnchor(d.video_page_url, "视频页面")}
+          ${renderAnchor(d.up_homepage, "UP 主页")}
+          ${renderAnchor(d.cover_url, "封面链接")}
+          ${renderAnchor(direct.playback, "播放直链")}
+          ${renderAnchor(direct.video, "视频直链")}
+          ${renderAnchor(direct.audio, "音频直链")}
+        </div>
         <div class="mt-3 flex flex-wrap gap-2 text-xs">
           <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">bvid:${escapeHtml(d.bvid || "-")}</span>
           <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">streams:${(d.streams || []).length}</span>
           <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">subtitle_len:${(d.subtitle?.text || "").length}</span>
+          <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">subtitle_lang:${escapeHtml(d.subtitle?.language_doc || d.subtitle?.language || "-")}</span>
         </div>
+        ${
+          subtitleText
+            ? `<pre class="mt-3 max-h-56 overflow-auto border border-neutral-200 bg-neutral-950 p-3 font-mono text-xs text-neutral-100">${escapeHtml(subtitleText)}</pre>`
+            : ""
+        }
       </div>
     `;
   }
@@ -76,10 +111,26 @@ function renderProviderData(result) {
   }
 
   if (p === "wechat") {
+    const imageUrls = Array.isArray(d.image_urls)
+      ? d.image_urls.filter((item) => typeof item === "string" && item.trim())
+      : [];
+    const imageLinks = imageUrls
+      .map((url, index) =>
+        `<div class="text-xs">${renderAnchor(url, `图片 ${index + 1}`)}</div>`
+      )
+      .join("");
     return `
       <div class="border border-neutral-200 p-4">
         <div class="text-lg font-bold tracking-tight">${escapeHtml(d.title || "(no title)")}</div>
         <div class="mt-3 whitespace-pre-wrap border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">${escapeHtml(d.desc || "")}</div>
+        <div class="mt-3 flex flex-wrap gap-2 text-xs">
+          <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">images:${imageUrls.length}</span>
+        </div>
+        ${
+          imageLinks
+            ? `<div class="mt-3 max-h-56 space-y-2 overflow-auto border border-neutral-200 bg-neutral-50 p-3">${imageLinks}</div>`
+            : `<div class="mt-3 border border-neutral-200 bg-neutral-50 p-3 text-xs text-neutral-500">未提取到图片链接</div>`
+        }
       </div>
     `;
   }
@@ -89,6 +140,15 @@ function renderProviderData(result) {
       <div class="border border-neutral-200 p-4">
         <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">OCR Text</div>
         <pre class="mt-3 max-h-72 overflow-auto border border-neutral-200 bg-neutral-950 p-3 font-mono text-xs text-neutral-100">${escapeHtml(d.text || "")}</pre>
+      </div>
+    `;
+  }
+
+  if (p === "jina") {
+    return `
+      <div class="border border-neutral-200 p-4">
+        <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Jina Parsed Markdown</div>
+        <div class="markdown-content mt-3 border border-neutral-200 bg-neutral-50 p-4 text-sm leading-7 text-neutral-800">${markdownToHtml(d.text || "")}</div>
       </div>
     `;
   }

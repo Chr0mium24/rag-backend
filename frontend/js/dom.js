@@ -6,6 +6,7 @@ export const dom = {
   fileInput: document.getElementById("fileInput"),
   fileNameLabel: document.getElementById("fileNameLabel"),
   statusText: document.getElementById("statusText"),
+  copyJsonBtn: document.getElementById("copyJsonBtn"),
   resultView: document.getElementById("resultView"),
   providerTag: document.getElementById("providerTag"),
   routeTag: document.getElementById("routeTag"),
