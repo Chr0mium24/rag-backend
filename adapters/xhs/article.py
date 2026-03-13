@@ -6,7 +6,7 @@ import sys
 import threading
 import types
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from adapters.common import (
     AdapterConfigError,
@@ -18,6 +18,23 @@ from adapters.common import (
 XHS_COOKIES_ENV = "XHS_COOKIES"
 _XHS_INIT_LOCK = threading.Lock()
 _XHS_INITIALIZED = False
+
+
+class XHSNoteInfo(TypedDict):
+    note_id: str | None
+    note_url: str
+    title: str
+    desc: str
+    type: str | None
+    user_id: str | None
+    nickname: str | None
+    liked_count: int | None
+    collected_count: int | None
+    comment_count: int | None
+    share_count: int | None
+    image_urls: list[str]
+    video_url: str | None
+    raw: dict[str, Any]
 
 
 def _pick_image_urls(note_card: dict[str, Any]) -> list[str]:
@@ -142,7 +159,7 @@ def get_xhs_note_info(
     note_url: str,
     cookies_str: str | None = None,
     proxies: dict[str, str] | None = None,
-) -> dict[str, Any]:
+) -> XHSNoteInfo:
     cookies = cookies_str or get_env(XHS_COOKIES_ENV)
     if not cookies:
         raise AdapterConfigError(

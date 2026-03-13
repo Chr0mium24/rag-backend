@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, TypedDict
 
 from adapters.common import (
     AdapterError,
@@ -18,6 +18,26 @@ DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
+
+
+SubtitleSegment = TypedDict(
+    "SubtitleSegment",
+    {
+        "from": float | None,
+        "to": float | None,
+        "content": str,
+    },
+)
+
+
+class BiliSubtitleResult(TypedDict):
+    bvid: str
+    cid: int
+    page_index: int
+    language: str | None
+    language_doc: str | None
+    segments: list[SubtitleSegment]
+    text: str
 
 
 def _headers() -> dict[str, str]:
@@ -84,7 +104,7 @@ def get_video_subtitle(
     video_url_or_bvid: str,
     page_index: int = 0,
     prefer_lang: str | None = None,
-) -> dict[str, Any]:
+) -> BiliSubtitleResult:
     bvid = _extract_bvid(video_url_or_bvid)
 
     view_data = _ensure_success(

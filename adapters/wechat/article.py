@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from adapters.common import (
     AdapterInputError,
@@ -14,6 +14,15 @@ from adapters.common import (
 DEFAULT_BASE_URL = "https://down.mptext.top"
 DOWNLOAD_PATH = "/api/public/v1/download"
 SUPPORTED_FORMATS = {"html", "markdown", "text", "json"}
+
+
+class WechatBaseResp(TypedDict, total=False):
+    ret: int
+    err_msg: str
+
+
+class WechatArticleJson(TypedDict, total=False):
+    base_resp: WechatBaseResp
 
 
 def _get_base_url(base_url: str | None = None) -> str:
@@ -54,7 +63,7 @@ def get_wechat_article_content(
     fmt: str = "html",
     base_url: str | None = None,
     timeout: int = 30,
-) -> str | dict[str, Any]:
+) -> str | WechatArticleJson:
     response = _request_download(url=url, fmt=fmt, base_url=base_url, timeout=timeout)
 
     if fmt == "json":
