@@ -47,13 +47,28 @@ def _looks_like_image_url(value: str) -> bool:
     return False
 
 
+def _is_bili_author_url(value: str) -> bool:
+    parsed = urlparse(value)
+    host = (parsed.netloc or "").lower()
+    if "space.bilibili.com" in host:
+        return True
+    path = parsed.path or ""
+    return "/space/" in path
+
+
+def _is_xhs_user_url(value: str) -> bool:
+    parsed = urlparse(value)
+    path = (parsed.path or "").strip("/")
+    return "/user/profile/" in f"/{path}/"
+
+
 def _guess_route(raw: str) -> tuple[ProviderOrUnknown, str]:
     if _is_http_url(raw):
         host = (urlparse(raw).netloc or "").lower()
         if "bilibili.com" in host or "b23.tv" in host:
-            return "bili", "url"
+            return "bili", "author" if _is_bili_author_url(raw) else "url"
         if "xiaohongshu.com" in host or "xhslink.com" in host:
-            return "xhs", "url"
+            return "xhs", "author" if _is_xhs_user_url(raw) else "url"
         if "mp.weixin.qq.com" in host:
             return "wechat", "url"
         if _looks_like_image_url(raw):
@@ -178,7 +193,11 @@ def process_text(text: str) -> AppResult:
         if _is_http_url(raw):
             host = (urlparse(raw).netloc or "").lower()
             if "bilibili.com" in host or "b23.tv" in host:
-                payload = adapters.get_video_payload(raw)
+                payload = (
+                    adapters.get_author_videos_payload(raw)
+                    if _is_bili_author_url(raw)
+                    else adapters.get_video_payload(raw)
+                )
                 return _success(
                     provider="bili",
                     input_text=raw,
@@ -187,6 +206,15 @@ def process_text(text: str) -> AppResult:
                     warnings=list(payload.get("warnings", [])),
                 )
             if "xiaohongshu.com" in host or "xhslink.com" in host:
+                if _is_xhs_user_url(raw):
+                    payload = adapters.get_xhs_user_notes_payload(raw)
+                    return _success(
+                        provider="xhs",
+                        input_text=raw,
+                        route=payload.get("route", "author"),
+                        data=dict(payload["data"]),
+                        warnings=list(payload.get("warnings", [])),
+                    )
                 return _handle_xhs_with_image_ocr(raw)
             if "mp.weixin.qq.com" in host:
                 payload = adapters.get_wechat_article_payload(raw, fmt="json")
@@ -229,7 +257,10 @@ def process_text(text: str) -> AppResult:
             provider="app",
             operation="process_text",
             details={
-                "hint": "expect bilibili url/bvid, xhs url, wechat url, image url, or generic http/https url",
+                "hint": (
+                    "expect bilibili video/bvid/space url, "
+                    "xhs note/user url, wechat url, image url, or generic http/https url"
+                ),
             },
         )
     except Exception as exc:  # noqa: BLE001

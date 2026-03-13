@@ -7,6 +7,8 @@ _EXPORT_MAP = {
     "get_video_payload": ("adapters.bili.subtitle", "get_video_payload"),
     "get_video_subtitle": ("adapters.bili.subtitle", "get_video_subtitle"),
     "get_video_subtitle_text": ("adapters.bili.subtitle", "get_video_subtitle_text"),
+    "get_author_videos": ("adapters.bili.subtitle", "get_author_videos"),
+    "get_author_videos_payload": ("adapters.bili.subtitle", "get_author_videos_payload"),
 }
 
 __all__ = list(_EXPORT_MAP.keys())

@@ -66,6 +66,40 @@ function renderProviderData(result) {
   const d = result.data || {};
 
   if (p === "bili") {
+    if (Array.isArray(d.videos)) {
+      const videos = d.videos.filter((item) => item && typeof item === "object");
+      const itemsHtml = videos
+        .map(
+          (item, index) => `
+            <div class="border border-neutral-200 bg-neutral-50 p-3 text-xs text-neutral-700">
+              <div class="font-semibold">${index + 1}. ${escapeHtml(item.title || "(no title)")}</div>
+              <div class="mt-1 flex flex-wrap gap-2 font-mono text-[11px] text-neutral-500">
+                <span>bvid:${escapeHtml(item.bvid || "-")}</span>
+                <span>play:${escapeHtml(item.play ?? "-")}</span>
+                <span>danmaku:${escapeHtml(item.danmaku ?? "-")}</span>
+              </div>
+              <div class="mt-2 grid gap-1">
+                ${renderAnchor(item.video_url, "视频链接")}
+                ${renderAnchor(item.cover_url, "封面链接")}
+              </div>
+            </div>
+          `
+        )
+        .join("");
+      return `
+        <div class="border border-neutral-200 p-4">
+          <div class="text-lg font-bold tracking-tight">UP 投稿列表</div>
+          <div class="mt-1 text-sm text-neutral-500">${renderAnchor(d.author_url, "UP 主页")}</div>
+          <div class="mt-3 flex flex-wrap gap-2 text-xs">
+            <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">mid:${escapeHtml(d.mid ?? "-")}</span>
+            <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">count:${escapeHtml(d.total_count ?? videos.length)}</span>
+            <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">page:${escapeHtml(d.page ?? 1)}/${escapeHtml(d.total_pages ?? 1)}</span>
+          </div>
+          <div class="mt-3 max-h-72 space-y-2 overflow-auto">${itemsHtml || `<div class="text-xs text-neutral-500">暂无投稿</div>`}</div>
+        </div>
+      `;
+    }
+
     const direct = d.direct_links || {};
     const subtitleText = d.subtitle?.text || "";
     return `
@@ -96,6 +130,40 @@ function renderProviderData(result) {
   }
 
   if (p === "xhs") {
+    if (Array.isArray(d.notes)) {
+      const notes = d.notes.filter((item) => item && typeof item === "object");
+      const itemsHtml = notes
+        .map(
+          (item, index) => `
+            <div class="border border-neutral-200 bg-neutral-50 p-3 text-xs text-neutral-700">
+              <div class="font-semibold">${index + 1}. ${escapeHtml(item.title || "(no title)")}</div>
+              <div class="mt-1 truncate text-neutral-500">${escapeHtml(item.desc || "")}</div>
+              <div class="mt-1 flex flex-wrap gap-2 font-mono text-[11px] text-neutral-500">
+                <span>type:${escapeHtml(item.type || "-")}</span>
+                <span>like:${escapeHtml(item.liked_count ?? "-")}</span>
+                <span>images:${escapeHtml(Array.isArray(item.image_urls) ? item.image_urls.length : 0)}</span>
+              </div>
+              <div class="mt-2 grid gap-1">
+                ${renderAnchor(item.note_url, "帖子链接")}
+                ${renderAnchor(item.video_url, "视频链接")}
+              </div>
+            </div>
+          `
+        )
+        .join("");
+      return `
+        <div class="border border-neutral-200 p-4">
+          <div class="text-lg font-bold tracking-tight">小红书作者帖子</div>
+          <div class="mt-1 text-sm text-neutral-500">${renderAnchor(d.user_url, "作者主页")}</div>
+          <div class="mt-3 flex flex-wrap gap-2 text-xs">
+            <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">user:${escapeHtml(d.user_id || "-")}</span>
+            <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">count:${escapeHtml(d.count ?? notes.length)}</span>
+          </div>
+          <div class="mt-3 max-h-72 space-y-2 overflow-auto">${itemsHtml || `<div class="text-xs text-neutral-500">暂无帖子</div>`}</div>
+        </div>
+      `;
+    }
+
     return `
       <div class="border border-neutral-200 p-4">
         <div class="text-lg font-bold tracking-tight">${escapeHtml(d.title || "")}</div>

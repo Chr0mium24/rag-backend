@@ -47,6 +47,36 @@ class XHSNotePayload(TypedDict):
     data: XHSNoteInfo
 
 
+class XHSUserNoteItem(TypedDict):
+    note_id: str | None
+    note_url: str | None
+    title: str
+    desc: str
+    type: str | None
+    liked_count: int | None
+    collected_count: int | None
+    comment_count: int | None
+    share_count: int | None
+    image_urls: list[str]
+    video_url: str | None
+    publish_ts: int | None
+
+
+class XHSUserNotesData(TypedDict):
+    user_id: str
+    user_url: str
+    notes: list[XHSUserNoteItem]
+    count: int
+
+
+class XHSUserNotesPayload(TypedDict):
+    provider: Literal["xhs"]
+    input: str
+    route: Literal["author"]
+    warnings: list[str]
+    data: XHSUserNotesData
+
+
 def _is_http_url(value: str) -> bool:
     parsed = urlparse(value)
     return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
@@ -67,6 +97,33 @@ def _validate_note_url(note_url: str) -> None:
             provider="xhs",
             operation="validate_input",
             details={"input": note_url},
+        )
+
+
+def _validate_user_url(user_url: str) -> None:
+    if not _is_http_url(user_url):
+        raise AdapterInputError(
+            message="xhs author input must be a URL",
+            provider="xhs",
+            operation="validate_user_input",
+            details={"input": user_url},
+        )
+    parsed = urlparse(user_url)
+    host = (parsed.netloc or "").lower()
+    if "xiaohongshu.com" not in host and "xhslink.com" not in host:
+        raise AdapterInputError(
+            message="xhs author URL host is not supported",
+            provider="xhs",
+            operation="validate_user_input",
+            details={"input": user_url},
+        )
+    path = (parsed.path or "").strip("/")
+    if "/user/profile/" not in f"/{path}/":
+        raise AdapterInputError(
+            message="xhs author URL path is not supported",
+            provider="xhs",
+            operation="validate_user_input",
+            details={"input": user_url},
         )
 
 
@@ -95,6 +152,66 @@ def _pick_video_url(note_card: dict[str, Any]) -> str | None:
         if stream.get("url"):
             return stream["url"]
     return None
+
+
+def _normalize_note_url(value: Any, note_id: str | None) -> str | None:
+    if isinstance(value, str) and value.strip():
+        url = value.strip()
+        if url.startswith("http://") or url.startswith("https://"):
+            return url
+        if url.startswith("/"):
+            return f"https://www.xiaohongshu.com{url}"
+    if note_id:
+        return f"https://www.xiaohongshu.com/explore/{note_id}"
+    return None
+
+
+def _normalize_user_profile_url(value: str, user_id: str) -> str:
+    base = value.split("?", 1)[0]
+    if not base.endswith(user_id):
+        base = f"https://www.xiaohongshu.com/user/profile/{user_id}"
+    return base
+
+
+def _extract_user_id_from_user_url(user_url: str) -> str:
+    parsed = urlparse(user_url)
+    segments = [segment for segment in parsed.path.split("/") if segment]
+    if len(segments) >= 3 and segments[0] == "user" and segments[1] == "profile":
+        return segments[2]
+    raise AdapterInputError(
+        message="Could not parse xhs user_id from URL",
+        provider="xhs",
+        operation="parse_user_id",
+        details={"input": user_url},
+    )
+
+
+def _build_user_note_item(raw: dict[str, Any]) -> XHSUserNoteItem:
+    note_card = raw.get("note_card") if isinstance(raw.get("note_card"), dict) else {}
+    interact = note_card.get("interact_info") if isinstance(note_card.get("interact_info"), dict) else {}
+    note_id = raw.get("id") if isinstance(raw.get("id"), str) else None
+    return {
+        "note_id": note_id,
+        "note_url": _normalize_note_url(raw.get("url"), note_id),
+        "title": note_card.get("title") if isinstance(note_card.get("title"), str) else "",
+        "desc": note_card.get("desc") if isinstance(note_card.get("desc"), str) else "",
+        "type": note_card.get("type") if isinstance(note_card.get("type"), str) else None,
+        "liked_count": interact.get("liked_count")
+        if isinstance(interact.get("liked_count"), int)
+        else None,
+        "collected_count": interact.get("collected_count")
+        if isinstance(interact.get("collected_count"), int)
+        else None,
+        "comment_count": interact.get("comment_count")
+        if isinstance(interact.get("comment_count"), int)
+        else None,
+        "share_count": interact.get("share_count")
+        if isinstance(interact.get("share_count"), int)
+        else None,
+        "image_urls": _pick_image_urls(note_card),
+        "video_url": _pick_video_url(note_card),
+        "publish_ts": note_card.get("time") if isinstance(note_card.get("time"), int) else None,
+    }
 
 
 def _load_xhs_util_module(vendor_dir: Path) -> None:
@@ -260,4 +377,74 @@ def get_xhs_note_payload(
         "route": "url",
         "warnings": [],
         "data": data,
+    }
+
+
+def get_xhs_user_notes(
+    user_url: str,
+    cookies_str: str | None = None,
+    proxies: dict[str, str] | None = None,
+    limit: int | None = None,
+) -> XHSUserNotesData:
+    _validate_user_url(user_url)
+    cookies = cookies_str or get_env(XHS_COOKIES_ENV)
+    if not cookies:
+        raise AdapterConfigError(
+            message=f"Missing cookies. Set env var {XHS_COOKIES_ENV}.",
+            provider="xhs",
+            operation="get_user_notes",
+        )
+    if limit is not None and limit < 1:
+        raise AdapterInputError(
+            message="limit must be >= 1",
+            provider="xhs",
+            operation="get_user_notes",
+            details={"limit": limit},
+        )
+
+    vendor_dir = ensure_vendor_on_path("xhs")
+    _init_xhs_runtime(vendor_dir)
+    from apis.xhs_pc_apis import XHS_Apis
+
+    xhs_apis = XHS_Apis()
+    success, msg, notes = xhs_apis.get_user_all_notes(user_url, cookies, proxies)
+    if not success:
+        raise AdapterResponseError(
+            message="XHS API returned failure",
+            provider="xhs",
+            operation="get_user_notes",
+            details={"user_url": user_url, "msg": str(msg)},
+        )
+
+    raw_notes = notes if isinstance(notes, list) else []
+    if limit is not None:
+        raw_notes = raw_notes[:limit]
+
+    parsed_notes = [_build_user_note_item(item) for item in raw_notes if isinstance(item, dict)]
+    user_id = _extract_user_id_from_user_url(user_url)
+    return {
+        "user_id": user_id,
+        "user_url": _normalize_user_profile_url(user_url, user_id),
+        "notes": parsed_notes,
+        "count": len(parsed_notes),
+    }
+
+
+def get_xhs_user_notes_payload(
+    user_url: str,
+    cookies_str: str | None = None,
+    proxies: dict[str, str] | None = None,
+    limit: int | None = None,
+) -> XHSUserNotesPayload:
+    return {
+        "provider": "xhs",
+        "input": user_url,
+        "route": "author",
+        "warnings": [],
+        "data": get_xhs_user_notes(
+            user_url=user_url,
+            cookies_str=cookies_str,
+            proxies=proxies,
+            limit=limit,
+        ),
     }

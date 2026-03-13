@@ -18,11 +18,13 @@ PLAYER_WBI_API = "https://api.bilibili.com/x/player/wbi/v2"
 PLAYER_API = "https://api.bilibili.com/x/player/v2"
 PLAYURL_WBI_API = "https://api.bilibili.com/x/player/wbi/playurl"
 PLAYURL_API = "https://api.bilibili.com/x/player/playurl"
+SPACE_VIDEO_API = "https://api.bilibili.com/x/space/arc/search"
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
 _BVID_PATTERN = re.compile(r"BV[a-zA-Z0-9]{10}")
+_MID_PATTERN = re.compile(r"^\d{3,20}$")
 
 
 SubtitleSegment = TypedDict(
@@ -90,6 +92,37 @@ class BiliVideoPayload(TypedDict):
     data: BiliVideoPayloadData
 
 
+class BiliAuthorVideoItem(TypedDict):
+    bvid: str | None
+    aid: int | None
+    title: str
+    description: str
+    cover_url: str | None
+    video_url: str | None
+    duration: str | None
+    publish_ts: int | None
+    play: int | None
+    danmaku: int | None
+
+
+class BiliAuthorVideosData(TypedDict):
+    mid: int
+    author_url: str
+    page: int
+    page_size: int
+    total_count: int
+    total_pages: int
+    videos: list[BiliAuthorVideoItem]
+
+
+class BiliAuthorVideosPayload(TypedDict):
+    provider: Literal["bili"]
+    input: str
+    route: Literal["author"]
+    warnings: list[str]
+    data: BiliAuthorVideosData
+
+
 def _headers() -> dict[str, str]:
     headers = {"User-Agent": DEFAULT_USER_AGENT}
     cookie = get_env("BILI_COOKIE")
@@ -108,6 +141,51 @@ def _extract_bvid_from_text(value: str) -> str | None:
     if not match:
         return None
     return match.group(0)
+
+
+def _normalize_cover_url(url: Any) -> str | None:
+    if not isinstance(url, str) or not url:
+        return None
+    if url.startswith("//"):
+        return f"https:{url}"
+    return url
+
+
+def _extract_mid_from_space_url(url: str) -> int | None:
+    parsed = urlparse(url)
+    host = (parsed.netloc or "").lower()
+    if "space.bilibili.com" not in host:
+        return None
+    segments = [segment for segment in (parsed.path or "").split("/") if segment]
+    if not segments:
+        return None
+    candidate = segments[0]
+    if not _MID_PATTERN.fullmatch(candidate):
+        return None
+    return int(candidate)
+
+
+def _resolve_mid_input(mid_or_url: str) -> tuple[int, str]:
+    raw = mid_or_url.strip()
+    if _is_http_url(raw):
+        mid = _extract_mid_from_space_url(raw)
+        if mid is None:
+            raise AdapterInputError(
+                message="Could not parse author mid from URL input",
+                provider="bili",
+                operation="resolve_author_input",
+                details={"input": mid_or_url},
+            )
+        return mid, f"https://space.bilibili.com/{mid}"
+    if _MID_PATTERN.fullmatch(raw):
+        mid = int(raw)
+        return mid, f"https://space.bilibili.com/{mid}"
+    raise AdapterInputError(
+        message="Unsupported bili author input. Expect space URL or numeric mid.",
+        provider="bili",
+        operation="resolve_author_input",
+        details={"input": mid_or_url},
+    )
 
 
 def _build_video_page_url(bvid: str, page_index: int) -> str:
@@ -636,7 +714,7 @@ def get_video_payload(
             "video_page_url": video_page_url,
             "title": view_data.get("title", ""),
             "description": view_data.get("desc", ""),
-            "cover_url": view_data.get("pic"),
+            "cover_url": _normalize_cover_url(view_data.get("pic")),
             "duration_seconds": view_data.get("duration")
             if isinstance(view_data.get("duration"), int)
             else None,
@@ -648,4 +726,117 @@ def get_video_payload(
             "streams": streams,
             "direct_links": direct_links,
         },
+    }
+
+
+def get_author_videos(
+    mid_or_url: str,
+    page: int = 1,
+    page_size: int = 20,
+    keyword: str = "",
+    order: Literal["pubdate", "click", "stow"] = "pubdate",
+) -> BiliAuthorVideosData:
+    if page < 1:
+        raise AdapterInputError(
+            message="page must be >= 1",
+            provider="bili",
+            operation="get_author_videos",
+            details={"page": page},
+        )
+    if page_size < 1 or page_size > 50:
+        raise AdapterInputError(
+            message="page_size must be between 1 and 50",
+            provider="bili",
+            operation="get_author_videos",
+            details={"page_size": page_size},
+        )
+
+    mid, author_url = _resolve_mid_input(mid_or_url)
+    data = _ensure_success(
+        request_json(
+            method="GET",
+            url=SPACE_VIDEO_API,
+            provider="bili",
+            operation="author_videos",
+            params={
+                "mid": mid,
+                "pn": page,
+                "ps": page_size,
+                "keyword": keyword,
+                "order": order,
+                "order_avoided": "true",
+                "platform": "web",
+            },
+            headers=_headers(),
+            timeout=15,
+        ),
+        operation="author_videos",
+    )
+
+    list_data = data.get("list") or {}
+    raw_videos = list_data.get("vlist") or []
+    videos: list[BiliAuthorVideoItem] = []
+    for item in raw_videos:
+        if not isinstance(item, dict):
+            continue
+        bvid = item.get("bvid") if isinstance(item.get("bvid"), str) else None
+        aid = item.get("aid") if isinstance(item.get("aid"), int) else None
+        video_url = None
+        if bvid:
+            video_url = _build_video_page_url(bvid, page_index=0)
+        elif aid is not None:
+            video_url = f"https://www.bilibili.com/video/av{aid}"
+        videos.append(
+            {
+                "bvid": bvid,
+                "aid": aid,
+                "title": item.get("title") if isinstance(item.get("title"), str) else "",
+                "description": item.get("description")
+                if isinstance(item.get("description"), str)
+                else "",
+                "cover_url": _normalize_cover_url(item.get("pic")),
+                "video_url": video_url,
+                "duration": item.get("length") if isinstance(item.get("length"), str) else None,
+                "publish_ts": item.get("created") if isinstance(item.get("created"), int) else None,
+                "play": item.get("play") if isinstance(item.get("play"), int) else None,
+                "danmaku": item.get("video_review")
+                if isinstance(item.get("video_review"), int)
+                else None,
+            }
+        )
+
+    page_info = data.get("page") if isinstance(data.get("page"), dict) else {}
+    total_count = page_info.get("count") if isinstance(page_info.get("count"), int) else len(videos)
+    total_pages = (total_count + page_size - 1) // page_size if page_size > 0 else 1
+
+    return {
+        "mid": mid,
+        "author_url": author_url,
+        "page": page,
+        "page_size": page_size,
+        "total_count": total_count,
+        "total_pages": total_pages,
+        "videos": videos,
+    }
+
+
+def get_author_videos_payload(
+    mid_or_url: str,
+    page: int = 1,
+    page_size: int = 20,
+    keyword: str = "",
+    order: Literal["pubdate", "click", "stow"] = "pubdate",
+) -> BiliAuthorVideosPayload:
+    return {
+        "provider": "bili",
+        "input": mid_or_url,
+        "route": "author",
+        "warnings": [],
+        "data": get_author_videos(
+            mid_or_url=mid_or_url,
+            page=page,
+            page_size=page_size,
+            keyword=keyword,
+            order=order,
+        ),
     }
