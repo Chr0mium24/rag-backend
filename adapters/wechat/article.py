@@ -9,7 +9,7 @@ from adapters.common import (
     AdapterError,
     AdapterInputError,
     AdapterResponseError,
-    get_env,
+    get_adapter_config,
     request_with_retry,
 )
 
@@ -82,7 +82,7 @@ def _extract_text_from_json(data: dict[str, Any]) -> str:
 
 
 def _get_base_url(base_url: str | None = None) -> str:
-    value = base_url or get_env("WECHAT_EXPORTER_BASE_URL") or DEFAULT_BASE_URL
+    value = base_url or get_adapter_config("wechat", "base_url", DEFAULT_BASE_URL)
     return value.rstrip("/")
 
 

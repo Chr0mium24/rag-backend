@@ -4,6 +4,8 @@ from importlib import import_module
 from typing import Any
 
 _EXPORT_MAP = {
+    "parse_url_with_jina": ("adapters.jina", "parse_url_with_jina"),
+    "get_jina_url_payload": ("adapters.jina", "get_jina_url_payload"),
     "get_video_payload": ("adapters.bili", "get_video_payload"),
     "get_video_subtitle": ("adapters.bili", "get_video_subtitle"),
     "get_video_subtitle_text": ("adapters.bili", "get_video_subtitle_text"),

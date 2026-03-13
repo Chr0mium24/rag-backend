@@ -30,6 +30,9 @@
 - `adapters/common/env.py`
   - `get_env`
   - `require_env`
+- `adapters/common/config.py`
+  - `get_adapter_config`
+  - `load_adapter_config`
 - `adapters/common/vendor.py`
   - `ensure_vendor_on_path`
 
@@ -56,9 +59,13 @@
 禁止在各 adapter 内各自实现超时、重试、UA。
 
 ## 配置分层（必须）
-- `.env` 只放凭据和连接信息（API key、secret、cookie、base_url）。
-- 运行策略放任务配置（例如 `task/config.json`），不要和密钥混放。
-- 示例：微信公众号导出格式应放在 `task/config.json` 的 `wechat.format`，而不是 `.env`。
+- `.env` 只放凭据（API key、secret、cookie、token）。
+- 非敏感运行配置（例如第三方 `base_url`）放 `config/adapters.json`。
+- 任务级策略放任务配置（例如 `task/config.json`），不要和密钥混放。
+- 示例：
+  - `JINA_API_KEY` 在 `.env`
+  - `jina.base_url` 在 `config/adapters.json`
+  - `wechat.format` 在 `task/config.json`
 
 ## 返回类型策略
 建议：

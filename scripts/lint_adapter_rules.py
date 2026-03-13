@@ -7,7 +7,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ADAPTERS_DIR = PROJECT_ROOT / "adapters"
-PROVIDER_DIR_NAMES = {"bili", "xhs", "wechat", "ocr"}
+PROVIDER_DIR_NAMES = {"bili", "xhs", "wechat", "ocr", "jina"}
 BLOCKED_TOP_LEVEL_FUNCS = {"ocr_text", "route", "router", "dispatch"}
 BLOCKED_RAISE_EXCEPTIONS = {"RuntimeError", "ValueError"}
 
@@ -43,6 +43,25 @@ def _import_violations(tree: ast.AST, path: Path) -> list[str]:
         elif isinstance(node, ast.Call):
             if _is_attr_base_name(node.func, "requests"):
                 violations.append(f"{path}:{node.lineno}: 禁止 requests.* 调用，请使用 adapters.common.http")
+    return violations
+
+
+def _env_usage_violations(tree: ast.AST, path: Path) -> list[str]:
+    violations: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if not _is_name(node.func, "get_env"):
+            continue
+        if not node.args:
+            continue
+        first_arg = node.args[0]
+        if isinstance(first_arg, ast.Constant) and isinstance(first_arg.value, str):
+            key_name = first_arg.value
+            if key_name.endswith("_BASE_URL"):
+                violations.append(
+                    f"{path}:{node.lineno}: 非敏感 base_url 配置应在 config/adapters.json，不应放在 .env"
+                )
     return violations
 
 
@@ -89,6 +108,7 @@ def _lint_file(path: Path) -> list[str]:
 
     violations: list[str] = []
     violations.extend(_import_violations(tree, path))
+    violations.extend(_env_usage_violations(tree, path))
     violations.extend(_raise_violations(tree, path))
     violations.extend(_routing_violations(tree, path))
     return violations
