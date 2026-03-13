@@ -9,6 +9,25 @@ function getApiKey() {
   return dom.apiKeyInput.value.trim();
 }
 
+async function copyTextToClipboard(text) {
+  const value = String(text ?? "");
+  if (!value) return false;
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(value);
+    return true;
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = value;
+  textarea.setAttribute("readonly", "true");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  const ok = document.execCommand("copy");
+  document.body.removeChild(textarea);
+  return ok;
+}
+
 function flashCopyButton(text) {
   const original = "复制 JSON";
   dom.copyJsonBtn.textContent = text;
@@ -25,18 +44,9 @@ async function copyLatestJson() {
   }
   const text = JSON.stringify(latestResult, null, 2);
   try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-    } else {
-      const textarea = document.createElement("textarea");
-      textarea.value = text;
-      textarea.setAttribute("readonly", "true");
-      textarea.style.position = "fixed";
-      textarea.style.opacity = "0";
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
+    const ok = await copyTextToClipboard(text);
+    if (!ok) {
+      throw new Error("copy failed");
     }
     setStatus(dom, "JSON 已复制");
     flashCopyButton("已复制");
@@ -111,6 +121,37 @@ function bindEvents() {
 
   dom.pickFileBtn.addEventListener("click", () => dom.fileInput.click());
   dom.copyJsonBtn.addEventListener("click", copyLatestJson);
+  dom.resultView.addEventListener("click", async (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const copyBtn = target.closest("[data-copy-black-btn]");
+    if (!copyBtn) return;
+    const block = copyBtn.closest("[data-copy-block]");
+    const pre = block?.querySelector("pre");
+    const text = pre?.textContent || "";
+    if (!text.trim()) {
+      setStatus(dom, "无可复制文本");
+      return;
+    }
+    const originalLabel = copyBtn.textContent || "复制";
+    try {
+      const ok = await copyTextToClipboard(text);
+      if (!ok) {
+        throw new Error("copy failed");
+      }
+      setStatus(dom, "文本已复制");
+      copyBtn.textContent = "已复制";
+      window.setTimeout(() => {
+        copyBtn.textContent = originalLabel;
+      }, 1000);
+    } catch {
+      setStatus(dom, "复制失败");
+      copyBtn.textContent = "失败";
+      window.setTimeout(() => {
+        copyBtn.textContent = originalLabel;
+      }, 1000);
+    }
+  });
   dom.fileInput.addEventListener("change", async () => {
     const file = dom.fileInput.files?.[0];
     if (!file) return;

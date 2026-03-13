@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import json
 from pathlib import Path
 import re
@@ -21,6 +22,9 @@ REQUEST_FORMATS = {"html", "markdown", "text", "json"}
 _IMAGE_EXT_PATTERN = re.compile(r"\.(?:png|jpe?g|webp|gif|bmp|tiff?)(?:[?#].*)?$", re.IGNORECASE)
 _URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 _IMG_SRC_PATTERN = re.compile(r"<img\b[^>]*\bsrc=[\"'](?P<src>https?://[^\"']+)[\"']", re.IGNORECASE)
+_SCRIPT_STYLE_PATTERN = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
+_BREAK_PATTERN = re.compile(r"</?(br|p|div|li|h[1-6])\b[^>]*>", re.IGNORECASE)
+_TAG_PATTERN = re.compile(r"<[^>]+>")
 
 
 class WechatBaseResp(TypedDict, total=False):
@@ -83,6 +87,27 @@ def _extract_text_from_json(data: dict[str, Any]) -> str:
         if isinstance(value, str) and value.strip():
             return value
     return ""
+
+
+def _extract_content_text_from_json(data: dict[str, Any]) -> str:
+    candidates: list[str] = []
+    for key in ("content_noencode", "contentNoEncode", "articleInnerHtml", "content", "desc"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            candidates.append(value)
+
+    best = max(candidates, key=len, default="")
+    if not best:
+        return ""
+
+    text = html.unescape(best)
+    text = _SCRIPT_STYLE_PATTERN.sub(" ", text)
+    text = _BREAK_PATTERN.sub("\n", text)
+    text = _TAG_PATTERN.sub(" ", text)
+    text = text.replace("\r", "")
+    text = re.sub(r"[ \t\f\v]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
 
 
 def _looks_like_image_url(url: str) -> bool:
@@ -293,6 +318,7 @@ def get_wechat_article_payload(
         data: dict[str, Any] = dict(content)
         data["image_urls"] = _extract_image_urls_from_json(data)
         data["image_count"] = len(data["image_urls"])
+        data["content_text"] = _extract_content_text_from_json(data)
     else:
         # fmt=auto may return html/text; wrap as json object for unified schema.
         final_format = "text" if fmt == "text" else ("markdown" if fmt == "markdown" else "html")

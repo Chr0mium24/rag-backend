@@ -31,6 +31,23 @@ function markdownToHtml(markdownText) {
   return rawHtml;
 }
 
+function renderCopyableDarkBlock(text, maxHeightClass = "max-h-72") {
+  const raw = String(text || "");
+  if (!raw) return "";
+  return `
+    <div data-copy-block class="relative mt-3">
+      <button
+        data-copy-black-btn="1"
+        class="absolute right-2 top-2 border border-neutral-600 bg-neutral-900 px-2 py-1 text-[11px] font-semibold text-neutral-200 transition hover:border-neutral-400 hover:bg-neutral-800"
+        type="button"
+      >
+        复制
+      </button>
+      <pre class="${maxHeightClass} overflow-auto border border-neutral-200 bg-neutral-950 p-3 pr-16 font-mono text-xs text-neutral-100">${escapeHtml(raw)}</pre>
+    </div>
+  `;
+}
+
 export function setStatus(dom, text) {
   dom.statusText.textContent = text;
 }
@@ -122,7 +139,7 @@ function renderProviderData(result) {
         </div>
         ${
           subtitleText
-            ? `<pre class="mt-3 max-h-56 overflow-auto border border-neutral-200 bg-neutral-950 p-3 font-mono text-xs text-neutral-100">${escapeHtml(subtitleText)}</pre>`
+            ? renderCopyableDarkBlock(subtitleText, "max-h-56")
             : ""
         }
       </div>
@@ -173,7 +190,7 @@ function renderProviderData(result) {
           <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">images:${(d.image_urls || []).length}</span>
           <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">ocr:${d.image_ocr_success_count ?? 0}/${d.image_ocr_total_count ?? 0}</span>
         </div>
-        ${d.image_ocr_text ? `<pre class="mt-3 max-h-56 overflow-auto border border-neutral-200 bg-neutral-950 p-3 font-mono text-xs text-neutral-100">${escapeHtml(d.image_ocr_text)}</pre>` : ""}
+        ${d.image_ocr_text ? renderCopyableDarkBlock(d.image_ocr_text, "max-h-56") : ""}
       </div>
     `;
   }
@@ -182,6 +199,7 @@ function renderProviderData(result) {
     const imageUrls = Array.isArray(d.image_urls)
       ? d.image_urls.filter((item) => typeof item === "string" && item.trim())
       : [];
+    const contentText = typeof d.content_text === "string" ? d.content_text.trim() : "";
     const imageLinks = imageUrls
       .map((url, index) =>
         `<div class="text-xs">${renderAnchor(url, `图片 ${index + 1}`)}</div>`
@@ -191,6 +209,11 @@ function renderProviderData(result) {
       <div class="border border-neutral-200 p-4">
         <div class="text-lg font-bold tracking-tight">${escapeHtml(d.title || "(no title)")}</div>
         <div class="mt-3 whitespace-pre-wrap border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">${escapeHtml(d.desc || "")}</div>
+        ${
+          contentText
+            ? `<div class="mt-3 whitespace-pre-wrap border border-neutral-200 bg-white p-3 text-sm text-neutral-800">${escapeHtml(contentText)}</div>`
+            : ""
+        }
         <div class="mt-3 flex flex-wrap gap-2 text-xs">
           <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">images:${imageUrls.length}</span>
         </div>
@@ -207,7 +230,7 @@ function renderProviderData(result) {
     return `
       <div class="border border-neutral-200 p-4">
         <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">OCR Text</div>
-        <pre class="mt-3 max-h-72 overflow-auto border border-neutral-200 bg-neutral-950 p-3 font-mono text-xs text-neutral-100">${escapeHtml(d.text || "")}</pre>
+        ${renderCopyableDarkBlock(d.text || "", "max-h-72")}
       </div>
     `;
   }
@@ -228,7 +251,7 @@ function renderRaw(obj) {
   return `
     <details class="border border-neutral-200 p-4">
       <summary class="cursor-pointer text-sm font-semibold text-neutral-700">Raw JSON</summary>
-      <pre class="mt-3 max-h-80 overflow-auto border border-neutral-200 bg-neutral-950 p-3 font-mono text-xs text-neutral-100">${escapeHtml(JSON.stringify(obj, null, 2))}</pre>
+      ${renderCopyableDarkBlock(JSON.stringify(obj, null, 2), "max-h-80")}
     </details>
   `;
 }
