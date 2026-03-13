@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from io import BytesIO
 import re
 from typing import Any
 from urllib.parse import urlparse
@@ -18,7 +19,6 @@ from app.schemas import (
 )
 
 BVID_PATTERN = re.compile(r"^BV[a-zA-Z0-9]{10}$")
-BASE64_PATTERN = re.compile(r"^[A-Za-z0-9+/=_\-\s]+$")
 IMAGE_SUFFIXES = (
     ".jpg",
     ".jpeg",
@@ -34,18 +34,6 @@ IMAGE_SUFFIXES = (
 def _is_http_url(value: str) -> bool:
     parsed = urlparse(value)
     return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
-
-
-def _looks_like_base64(value: str) -> bool:
-    raw = value.strip()
-    if not raw:
-        return False
-    if raw.startswith("data:") and ";base64," in raw:
-        return True
-    compact = "".join(raw.split())
-    if len(compact) < 64:
-        return False
-    return bool(BASE64_PATTERN.fullmatch(compact))
 
 
 def _looks_like_image_url(value: str) -> bool:
@@ -73,8 +61,6 @@ def _guess_route(raw: str) -> tuple[ProviderOrUnknown, str]:
         return "unknown", "url"
     if BVID_PATTERN.fullmatch(raw):
         return "bili", "bvid"
-    if _looks_like_base64(raw):
-        return "ocr", "base64"
     return "unknown", "text"
 
 
@@ -236,20 +222,11 @@ def process_text(text: str) -> AppResult:
                 warnings=list(payload.get("warnings", [])),
             )
 
-        if _looks_like_base64(raw):
-            ocr_text = adapters.ocr_text_from_base64(raw)
-            return _success(
-                provider="ocr",
-                input_text=raw,
-                route="base64",
-                data={"text": ocr_text},
-            )
-
         raise AdapterInputError(
             message="Unsupported text input.",
             provider="app",
             operation="process_text",
-            details={"hint": "expect bilibili url/bvid, xhs url, wechat url, image url, or base64"},
+            details={"hint": "expect bilibili url/bvid, xhs url, wechat url, or image url"},
         )
     except Exception as exc:  # noqa: BLE001
         return _failure(
@@ -262,3 +239,36 @@ def process_text(text: str) -> AppResult:
 
 def process_texts(texts: list[str]) -> list[AppResult]:
     return [process_text(item) for item in texts]
+
+
+def process_file(file_name: str, file_bytes: bytes) -> AppResult:
+    name = (file_name or "").strip() or "upload.bin"
+    if not file_bytes:
+        exc = AdapterInputError(
+            message="Uploaded file is empty.",
+            provider="app",
+            operation="process_file",
+            details={"file_name": name},
+        )
+        return _failure(
+            provider="ocr",
+            input_text=name,
+            route="file",
+            exc=exc,
+        )
+
+    try:
+        text = adapters.ocr_text_from_file(BytesIO(file_bytes))
+        return _success(
+            provider="ocr",
+            input_text=name,
+            route="file",
+            data={"file_name": name, "text": text},
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _failure(
+            provider="ocr",
+            input_text=name,
+            route="file",
+            exc=exc,
+        )

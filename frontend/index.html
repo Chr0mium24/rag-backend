@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spider UI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="min-h-screen bg-slate-100 text-slate-900">
+    <main class="mx-auto max-w-5xl p-6 md:p-10">
+      <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <h1 class="text-2xl font-bold tracking-tight">Spider Processor</h1>
+          <input
+            id="apiKeyInput"
+            type="password"
+            placeholder="X-API-Key"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm md:w-80"
+          />
+        </div>
+
+        <label for="textInput" class="mb-2 block text-sm font-medium text-slate-600">输入文本/链接/BV</label>
+        <textarea
+          id="textInput"
+          rows="4"
+          class="w-full rounded-xl border border-slate-300 p-3 text-sm focus:border-slate-500 focus:outline-none"
+          placeholder="例如：https://www.bilibili.com/video/BV1KtFzzqEUG 或 BV1KtFzzqEUG"
+        ></textarea>
+
+        <div class="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            id="submitTextBtn"
+            class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+          >
+            提交文本
+          </button>
+
+          <input id="fileInput" type="file" class="hidden" />
+          <button
+            id="pickFileBtn"
+            class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            上传文件
+          </button>
+          <span id="fileNameLabel" class="text-sm text-slate-500"></span>
+        </div>
+      </section>
+
+      <section class="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-lg font-semibold">结果</h2>
+          <span id="statusText" class="text-sm text-slate-500">等待请求</span>
+        </div>
+        <div id="resultView" class="space-y-4"></div>
+      </section>
+    </main>
+
+    <script type="module" src="/ui/app.js"></script>
+  </body>
+</html>
