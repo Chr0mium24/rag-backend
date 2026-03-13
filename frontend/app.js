@@ -6,6 +6,9 @@ const fileInput = document.getElementById("fileInput");
 const fileNameLabel = document.getElementById("fileNameLabel");
 const statusText = document.getElementById("statusText");
 const resultView = document.getElementById("resultView");
+const providerTag = document.getElementById("providerTag");
+const routeTag = document.getElementById("routeTag");
+const warnTag = document.getElementById("warnTag");
 
 const API_KEY_STORAGE_KEY = "spider_ui_api_key";
 
@@ -15,6 +18,17 @@ apiKeyInput.addEventListener("change", () => {
 });
 
 submitTextBtn.addEventListener("click", async () => {
+  const text = textInput.value.trim();
+  if (!text) {
+    renderMessage("请输入文本内容", "warn");
+    return;
+  }
+  await requestProcessText(text);
+});
+textInput.addEventListener("keydown", async (event) => {
+  const isSubmitKey = (event.metaKey || event.ctrlKey) && event.key === "Enter";
+  if (!isSubmitKey) return;
+  event.preventDefault();
   const text = textInput.value.trim();
   if (!text) {
     renderMessage("请输入文本内容", "warn");
@@ -39,6 +53,7 @@ function getAuthHeaders() {
 }
 
 async function requestProcessText(text) {
+  setLoading(true);
   setStatus("请求中...");
   try {
     const res = await fetch("/v1/process_text", {
@@ -57,10 +72,13 @@ async function requestProcessText(text) {
     renderResult(data);
   } catch (err) {
     renderMessage(String(err), "error");
+  } finally {
+    setLoading(false);
   }
 }
 
 async function requestProcessFile(file) {
+  setLoading(true);
   setStatus("上传并处理文件中...");
   try {
     const form = new FormData();
@@ -78,6 +96,8 @@ async function requestProcessFile(file) {
     renderResult(data);
   } catch (err) {
     renderMessage(String(err), "error");
+  } finally {
+    setLoading(false);
   }
 }
 
@@ -85,21 +105,54 @@ function setStatus(text) {
   statusText.textContent = text;
 }
 
+function setLoading(loading) {
+  submitTextBtn.disabled = loading;
+  pickFileBtn.disabled = loading;
+  const disabledClass = "opacity-50 cursor-not-allowed";
+  submitTextBtn.classList.toggle("opacity-50", loading);
+  submitTextBtn.classList.toggle("cursor-not-allowed", loading);
+  pickFileBtn.classList.toggle("opacity-50", loading);
+  pickFileBtn.classList.toggle("cursor-not-allowed", loading);
+  if (!loading) {
+    submitTextBtn.classList.remove(...disabledClass.split(" "));
+    pickFileBtn.classList.remove(...disabledClass.split(" "));
+  }
+}
+
+function setMeta(result) {
+  providerTag.textContent = `provider:${result?.provider || "-"}`;
+  routeTag.textContent = `route:${result?.route || "-"}`;
+  const count = Array.isArray(result?.warnings) ? result.warnings.length : 0;
+  warnTag.textContent = `warn:${count}`;
+}
+
 function renderMessage(message, type = "info") {
   setStatus(type === "error" ? "失败" : "完成");
-  const color = type === "error" ? "text-rose-700 bg-rose-50 border-rose-200" : "text-amber-700 bg-amber-50 border-amber-200";
-  resultView.innerHTML = `<div class="rounded-lg border p-3 text-sm ${color}">${escapeHtml(message)}</div>`;
+  setMeta({});
+  const color = type === "error" ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-700";
+  resultView.innerHTML = `<div class="border px-4 py-3 text-sm ${color}">${escapeHtml(message)}</div>`;
 }
 
 function renderResult(result) {
   setStatus(result.ok ? "成功" : "失败");
+  setMeta(result);
   const cards = [];
 
   if (result.ok) {
-    cards.push(`<div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">provider: <b>${escapeHtml(result.provider)}</b> | route: <b>${escapeHtml(result.route)}</b></div>`);
     cards.push(renderProviderData(result));
+    if (Array.isArray(result.warnings) && result.warnings.length > 0) {
+      cards.push(`
+        <div class="border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+          ${escapeHtml(result.warnings.join("\n"))}
+        </div>
+      `);
+    }
   } else {
-    cards.push(`<div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">${escapeHtml(result.error?.message || "unknown error")}</div>`);
+    cards.push(`
+      <div class="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        ${escapeHtml(result.error?.message || "unknown error")}
+      </div>
+    `);
   }
 
   cards.push(renderRaw(result));
@@ -112,53 +165,60 @@ function renderProviderData(result) {
 
   if (p === "bili") {
     return `
-      <div class="rounded-xl border border-slate-200 p-4">
-        <div class="text-lg font-semibold">${escapeHtml(d.title || "")}</div>
-        <div class="mt-1 text-sm text-slate-500">${escapeHtml(d.up_name || "")}</div>
-        ${d.cover_url ? `<img src="${escapeAttr(d.cover_url)}" alt="cover" class="mt-3 max-h-64 rounded-lg border" />` : ""}
-        <div class="mt-3 text-sm text-slate-700">字幕长度：${(d.subtitle?.text || "").length}</div>
+      <div class="border border-neutral-200 p-4">
+        <div class="text-lg font-bold tracking-tight">${escapeHtml(d.title || "")}</div>
+        <div class="mt-1 text-sm text-neutral-500">${escapeHtml(d.up_name || "")}</div>
+        ${d.cover_url ? `<img src="${escapeAttr(d.cover_url)}" alt="cover" class="mt-3 max-h-64 border border-neutral-200 object-cover" />` : ""}
+        <div class="mt-3 flex flex-wrap gap-2 text-xs">
+          <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">bvid:${escapeHtml(d.bvid || "-")}</span>
+          <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">streams:${(d.streams || []).length}</span>
+          <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">subtitle_len:${(d.subtitle?.text || "").length}</span>
+        </div>
       </div>
     `;
   }
 
   if (p === "xhs") {
     return `
-      <div class="rounded-xl border border-slate-200 p-4">
-        <div class="text-lg font-semibold">${escapeHtml(d.title || "")}</div>
-        <div class="mt-1 text-sm text-slate-500">${escapeHtml(d.nickname || "")}</div>
-        <div class="mt-2 text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(d.desc || "")}</div>
-        <div class="mt-3 text-sm text-slate-700">图片 OCR：${d.image_ocr_success_count ?? 0}/${d.image_ocr_total_count ?? 0}</div>
-        ${d.image_ocr_text ? `<pre class="mt-3 max-h-56 overflow-auto rounded-lg bg-slate-100 p-3 text-xs">${escapeHtml(d.image_ocr_text)}</pre>` : ""}
+      <div class="border border-neutral-200 p-4">
+        <div class="text-lg font-bold tracking-tight">${escapeHtml(d.title || "")}</div>
+        <div class="mt-1 text-sm text-neutral-500">${escapeHtml(d.nickname || "")}</div>
+        <div class="mt-3 whitespace-pre-wrap border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">${escapeHtml(d.desc || "")}</div>
+        <div class="mt-3 flex flex-wrap gap-2 text-xs">
+          <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">images:${(d.image_urls || []).length}</span>
+          <span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">ocr:${d.image_ocr_success_count ?? 0}/${d.image_ocr_total_count ?? 0}</span>
+        </div>
+        ${d.image_ocr_text ? `<pre class="mt-3 max-h-56 overflow-auto border border-neutral-200 bg-neutral-950 p-3 font-mono text-xs text-neutral-100">${escapeHtml(d.image_ocr_text)}</pre>` : ""}
       </div>
     `;
   }
 
   if (p === "wechat") {
     return `
-      <div class="rounded-xl border border-slate-200 p-4">
-        <div class="text-lg font-semibold">${escapeHtml(d.title || "(no title)")}</div>
-        <div class="mt-2 text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(d.desc || "")}</div>
+      <div class="border border-neutral-200 p-4">
+        <div class="text-lg font-bold tracking-tight">${escapeHtml(d.title || "(no title)")}</div>
+        <div class="mt-3 whitespace-pre-wrap border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">${escapeHtml(d.desc || "")}</div>
       </div>
     `;
   }
 
   if (p === "ocr") {
     return `
-      <div class="rounded-xl border border-slate-200 p-4">
-        <div class="text-sm text-slate-600">OCR 文本</div>
-        <pre class="mt-2 max-h-72 overflow-auto rounded-lg bg-slate-100 p-3 text-xs">${escapeHtml(d.text || "")}</pre>
+      <div class="border border-neutral-200 p-4">
+        <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">OCR Text</div>
+        <pre class="mt-3 max-h-72 overflow-auto border border-neutral-200 bg-neutral-950 p-3 font-mono text-xs text-neutral-100">${escapeHtml(d.text || "")}</pre>
       </div>
     `;
   }
 
-  return `<div class="rounded-xl border border-slate-200 p-4 text-sm text-slate-700">未知 provider 数据</div>`;
+  return `<div class="border border-neutral-200 p-4 text-sm text-neutral-700">未知 provider 数据</div>`;
 }
 
 function renderRaw(obj) {
   return `
-    <details class="rounded-xl border border-slate-200 p-4">
-      <summary class="cursor-pointer text-sm font-medium text-slate-700">Raw JSON</summary>
-      <pre class="mt-3 max-h-80 overflow-auto rounded-lg bg-slate-100 p-3 text-xs">${escapeHtml(JSON.stringify(obj, null, 2))}</pre>
+    <details class="border border-neutral-200 p-4">
+      <summary class="cursor-pointer text-sm font-semibold text-neutral-700">Raw JSON</summary>
+      <pre class="mt-3 max-h-80 overflow-auto border border-neutral-200 bg-neutral-950 p-3 font-mono text-xs text-neutral-100">${escapeHtml(JSON.stringify(obj, null, 2))}</pre>
     </details>
   `;
 }

@@ -3,58 +3,144 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Spider UI</title>
+    <title>Spider Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["Manrope", "ui-sans-serif", "system-ui", "sans-serif"],
+              mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "monospace"],
+            },
+            colors: {
+              accent: {
+                50: "#ecfeff",
+                100: "#cffafe",
+                500: "#14b8a6",
+                700: "#0f766e",
+              },
+            },
+          },
+        },
+      };
+    </script>
   </head>
-  <body class="min-h-screen bg-slate-100 text-slate-900">
-    <main class="mx-auto max-w-5xl p-6 md:p-10">
-      <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div class="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <h1 class="text-2xl font-bold tracking-tight">Spider Processor</h1>
-          <input
-            id="apiKeyInput"
-            type="password"
-            placeholder="X-API-Key"
-            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm md:w-80"
-          />
+  <body class="min-h-screen bg-neutral-50 text-neutral-900 antialiased">
+    <main class="mx-auto max-w-[1320px] px-6 pb-12 pt-8 lg:px-10">
+      <header class="mb-8 border-b border-neutral-200 pb-6">
+        <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p class="mb-2 inline-flex items-center gap-2 border border-neutral-900 px-2 py-1 text-[11px] font-semibold tracking-[0.2em]">
+              <span>SPIDER</span>
+              <span class="bg-accent-500 px-1.5 py-0.5 text-white">READER</span>
+            </p>
+            <h1 class="text-3xl font-extrabold tracking-tight">Unified Content Console</h1>
+            <p class="mt-2 max-w-2xl text-sm text-neutral-500">
+              输入链接或 BV，或上传图片文件，系统自动路由并渲染结构化结果。
+            </p>
+          </div>
+          <p class="font-mono text-xs text-neutral-400">/v1/process_text · /v1/process_file</p>
         </div>
+      </header>
 
-        <label for="textInput" class="mb-2 block text-sm font-medium text-slate-600">输入文本/链接/BV</label>
-        <textarea
-          id="textInput"
-          rows="4"
-          class="w-full rounded-xl border border-slate-300 p-3 text-sm focus:border-slate-500 focus:outline-none"
-          placeholder="例如：https://www.bilibili.com/video/BV1KtFzzqEUG 或 BV1KtFzzqEUG"
-        ></textarea>
+      <section class="mb-6 grid gap-3 sm:grid-cols-3">
+        <article class="border border-neutral-200 bg-white p-4">
+          <div class="mb-3 h-6 w-6 text-neutral-800">
+            <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6 stroke-current" stroke-width="1.7">
+              <rect x="3.5" y="3.5" width="17" height="17" rx="1"></rect>
+              <path d="M7 8h10M7 12h10M7 16h7"></path>
+            </svg>
+          </div>
+          <h2 class="text-sm font-semibold">Text Routing</h2>
+          <p class="mt-1 text-xs text-neutral-500">B 站 / 小红书 / 微信链接或 BV 自动识别。</p>
+        </article>
+        <article class="border border-neutral-200 bg-white p-4">
+          <div class="mb-3 h-6 w-6 text-neutral-800">
+            <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6 stroke-current" stroke-width="1.7">
+              <path d="M12 4v10"></path>
+              <path d="M8 10l4 4 4-4"></path>
+              <rect x="4" y="16" width="16" height="4" rx="1"></rect>
+            </svg>
+          </div>
+          <h2 class="text-sm font-semibold">File OCR</h2>
+          <p class="mt-1 text-xs text-neutral-500">文件上传后端直接 OCR，避免前端 base64 膨胀。</p>
+        </article>
+        <article class="border border-neutral-200 bg-white p-4">
+          <div class="mb-3 h-6 w-6 text-neutral-800">
+            <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6 stroke-current" stroke-width="1.7">
+              <path d="M4 9.5V6a2 2 0 0 1 2-2h3.5"></path>
+              <path d="M20 14.5V18a2 2 0 0 1-2 2h-3.5"></path>
+              <rect x="4" y="7" width="16" height="10" rx="1"></rect>
+              <path d="M9 11h6M9 13h4"></path>
+            </svg>
+          </div>
+          <h2 class="text-sm font-semibold">JSON Preview</h2>
+          <p class="mt-1 text-xs text-neutral-500">右侧实时渲染结果，并保留原始 JSON。</p>
+        </article>
+      </section>
 
-        <div class="mt-4 flex flex-wrap items-center gap-3">
+      <section class="grid gap-6 lg:grid-cols-[420px_minmax(0,1fr)]">
+        <aside class="space-y-4">
+          <article class="border border-neutral-200 bg-white p-5">
+            <label for="apiKeyInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Service Key</label>
+            <input
+              id="apiKeyInput"
+              type="password"
+              placeholder="X-API-Key"
+              class="w-full border border-neutral-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-neutral-800"
+            />
+          </article>
+
+          <article class="border border-neutral-200 bg-white p-5">
+            <label for="textInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Text Input</label>
+            <textarea
+              id="textInput"
+              rows="8"
+              class="w-full resize-none border border-neutral-300 p-3 text-sm outline-none transition focus:border-neutral-800"
+              placeholder="例如：https://www.bilibili.com/video/BV1KtFzzqEUG 或 BV1KtFzzqEUG"
+            ></textarea>
+            <p class="mt-2 font-mono text-xs text-neutral-400">Tip: Cmd/Ctrl + Enter 快速提交</p>
+          </article>
+
+          <article class="border border-neutral-200 bg-white p-5">
+            <p class="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">File Input</p>
+            <input id="fileInput" type="file" class="hidden" />
+            <button
+              id="pickFileBtn"
+              class="w-full border border-neutral-300 px-3 py-2 text-sm font-semibold text-neutral-800 transition hover:border-neutral-800 hover:bg-neutral-50"
+            >
+              选择文件并上传 OCR
+            </button>
+            <p id="fileNameLabel" class="mt-2 truncate font-mono text-xs text-neutral-500"></p>
+          </article>
+
           <button
             id="submitTextBtn"
-            class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+            class="w-full bg-black px-4 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800"
           >
-            提交文本
+            处理文本请求
           </button>
+        </aside>
 
-          <input id="fileInput" type="file" class="hidden" />
-          <button
-            id="pickFileBtn"
-            class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            上传文件
-          </button>
-          <span id="fileNameLabel" class="text-sm text-slate-500"></span>
-        </div>
-      </section>
-
-      <section class="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div class="mb-3 flex items-center justify-between">
-          <h2 class="text-lg font-semibold">结果</h2>
-          <span id="statusText" class="text-sm text-slate-500">等待请求</span>
-        </div>
-        <div id="resultView" class="space-y-4"></div>
+        <section class="border border-neutral-200 bg-white">
+          <div class="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-5 py-4">
+            <h2 class="text-sm font-semibold uppercase tracking-[0.14em] text-neutral-700">Response Panel</h2>
+            <span id="statusText" class="ml-auto text-sm text-neutral-500">等待请求</span>
+            <span id="providerTag" class="border border-neutral-300 px-2 py-1 font-mono text-xs text-neutral-600">provider:-</span>
+            <span id="routeTag" class="border border-neutral-300 px-2 py-1 font-mono text-xs text-neutral-600">route:-</span>
+            <span id="warnTag" class="border border-accent-100 bg-accent-50 px-2 py-1 font-mono text-xs text-accent-700">warn:0</span>
+          </div>
+          <div id="resultView" class="space-y-4 p-5"></div>
+        </section>
       </section>
     </main>
-
     <script type="module" src="/ui/app.js"></script>
   </body>
 </html>
