@@ -48,6 +48,11 @@
 
 禁止在各 adapter 内各自实现超时、重试、UA。
 
+## 配置分层（必须）
+- `.env` 只放凭据和连接信息（API key、secret、cookie、base_url）。
+- 运行策略放任务配置（例如 `task/config.json`），不要和密钥混放。
+- 示例：微信公众号导出格式应放在 `task/config.json` 的 `wechat.format`，而不是 `.env`。
+
 ## 返回类型策略
 建议：
 1. 保留每个 adapter 的自然返回形态（不要强行统一成同一大字典）。
@@ -58,6 +63,8 @@
 - `adapters.bili.subtitle.BiliSubtitleResult`
 - `adapters.xhs.article.XHSNoteInfo`
 - `adapters.wechat.article.WechatArticleJson`
+
+微信公众号建议默认使用 `fmt="auto"`：优先 `html`，遇到壳页面自动回退 `json`。
 
 ## Vendor 依赖准则
 当 adapter 依赖 `vendors/*` 子模块时：

@@ -11,6 +11,8 @@ _EXPORT_MAP = {
     "download_wechat_article": ("adapters.wechat", "download_wechat_article"),
     "ocr_text_from_file": ("adapters.ocr", "ocr_text_from_file"),
     "ocr_text_from_path": ("adapters.ocr", "ocr_text_from_path"),
+    "ocr_text_from_url": ("adapters.ocr", "ocr_text_from_url"),
+    "ocr_text_from_base64": ("adapters.ocr", "ocr_text_from_base64"),
 }
 
 __all__ = list(_EXPORT_MAP.keys())
