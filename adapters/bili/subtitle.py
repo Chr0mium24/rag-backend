@@ -3,9 +3,13 @@ from __future__ import annotations
 import re
 from typing import Any
 
-import requests
-
-from adapters.common import get_env
+from adapters.common import (
+    AdapterError,
+    AdapterInputError,
+    AdapterResponseError,
+    get_env,
+    request_json,
+)
 
 VIEW_API = "https://api.bilibili.com/x/web-interface/view"
 PLAYER_WBI_API = "https://api.bilibili.com/x/player/wbi/v2"
@@ -30,15 +34,23 @@ def _extract_bvid(video_url_or_bvid: str) -> str:
 
     match = re.search(r"(BV[a-zA-Z0-9]{10})", video_url_or_bvid)
     if not match:
-        raise ValueError(f"Could not parse bvid from: {video_url_or_bvid}")
+        raise AdapterInputError(
+            message="Could not parse bvid from input",
+            provider="bili",
+            operation="extract_bvid",
+            details={"input": video_url_or_bvid},
+        )
     return match.group(1)
 
 
-def _ensure_success(response: requests.Response) -> dict[str, Any]:
-    response.raise_for_status()
-    data = response.json()
+def _ensure_success(data: dict[str, Any], operation: str) -> dict[str, Any]:
     if data.get("code") != 0:
-        raise RuntimeError(f"Bilibili API error: {data}")
+        raise AdapterResponseError(
+            message="Bilibili API returned non-zero code",
+            provider="bili",
+            operation=operation,
+            details={"response": data},
+        )
     return data.get("data", {})
 
 
@@ -76,13 +88,32 @@ def get_video_subtitle(
     bvid = _extract_bvid(video_url_or_bvid)
 
     view_data = _ensure_success(
-        requests.get(VIEW_API, params={"bvid": bvid}, headers=_headers(), timeout=15)
+        request_json(
+            method="GET",
+            url=VIEW_API,
+            provider="bili",
+            operation="view",
+            params={"bvid": bvid},
+            headers=_headers(),
+            timeout=15,
+        ),
+        operation="view",
     )
     pages = view_data.get("pages") or []
     if not pages:
-        raise RuntimeError(f"No pages found for bvid={bvid}")
+        raise AdapterResponseError(
+            message="No pages found for bvid",
+            provider="bili",
+            operation="view",
+            details={"bvid": bvid},
+        )
     if page_index < 0 or page_index >= len(pages):
-        raise ValueError(f"page_index out of range: {page_index}")
+        raise AdapterInputError(
+            message="page_index out of range",
+            provider="bili",
+            operation="get_video_subtitle",
+            details={"page_index": page_index, "max_page_index": len(pages) - 1},
+        )
     cid = pages[page_index]["cid"]
 
     aid = view_data.get("aid")
@@ -90,23 +121,32 @@ def get_video_subtitle(
     for player_api in (PLAYER_WBI_API, PLAYER_API):
         try:
             player_data = _ensure_success(
-                requests.get(
-                    player_api,
+                request_json(
+                    method="GET",
+                    url=player_api,
+                    provider="bili",
+                    operation="player_info",
                     params={"bvid": bvid, "aid": aid, "cid": cid},
                     headers=_headers(),
                     timeout=15,
-                )
+                ),
+                operation="player_info",
             )
             subtitle_info = player_data.get("subtitle") or {}
             subtitle_meta = subtitle_info.get("subtitles") or []
             subtitle_meta = [item for item in subtitle_meta if (item or {}).get("subtitle_url")]
             if subtitle_meta:
                 break
-        except Exception:
+        except AdapterError:
             continue
 
     if player_data is None:
-        raise RuntimeError(f"Failed to fetch player info for bvid={bvid}")
+        raise AdapterResponseError(
+            message="Failed to fetch player info",
+            provider="bili",
+            operation="player_info",
+            details={"bvid": bvid, "aid": aid, "cid": cid},
+        )
 
     subtitle_info = player_data.get("subtitle") or {}
     subtitle_meta = subtitle_info.get("subtitles") or []
@@ -137,7 +177,14 @@ def get_video_subtitle(
             "segments": [],
             "text": "",
         }
-    subtitle_json = requests.get(subtitle_url, headers=_headers(), timeout=15).json()
+    subtitle_json = request_json(
+        method="GET",
+        url=subtitle_url,
+        provider="bili",
+        operation="subtitle_payload",
+        headers=_headers(),
+        timeout=15,
+    )
     body = subtitle_json.get("body") or []
     segments = [
         {

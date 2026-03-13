@@ -4,9 +4,12 @@ import base64
 import urllib.parse
 from typing import BinaryIO
 
-import requests
-
-from adapters.common import require_env
+from adapters.common import (
+    AdapterInputError,
+    AdapterResponseError,
+    request_json,
+    require_env,
+)
 
 TOKEN_URL = "https://aip.baidubce.com/oauth/2.0/token"
 OCR_URL = "https://aip.baidubce.com/rest/2.0/ocr/v1/general_basic"
@@ -23,19 +26,33 @@ def _get_access_token() -> str:
         "client_id": api_key,
         "client_secret": secret_key,
     }
-    response = requests.post(TOKEN_URL, params=params, timeout=15)
-    response.raise_for_status()
-
-    token = response.json().get("access_token")
+    data = request_json(
+        method="POST",
+        url=TOKEN_URL,
+        provider="ocr",
+        operation="get_access_token",
+        params=params,
+        timeout=15,
+    )
+    token = data.get("access_token")
     if not token:
-        raise RuntimeError(f"Failed to get access_token: {response.text}")
+        raise AdapterResponseError(
+            message="Missing access_token in response",
+            provider="ocr",
+            operation="get_access_token",
+            details={"response": data},
+        )
     return str(token)
 
 
 def ocr_text_from_file(file_obj: BinaryIO) -> str:
     image_bytes = file_obj.read()
     if not image_bytes:
-        raise ValueError("Input file handle is empty.")
+        raise AdapterInputError(
+            message="Input file handle is empty.",
+            provider="ocr",
+            operation="ocr_text_from_file",
+        )
 
     image_b64 = base64.b64encode(image_bytes).decode("utf-8")
     payload = f"image={urllib.parse.quote_plus(image_b64)}"
@@ -46,17 +63,23 @@ def ocr_text_from_file(file_obj: BinaryIO) -> str:
         "Content-Type": "application/x-www-form-urlencoded",
         "Accept": "application/json",
     }
-    response = requests.post(
-        url,
-        headers=headers,
+    data = request_json(
+        method="POST",
+        url=url,
+        provider="ocr",
+        operation="general_basic",
         data=payload.encode("utf-8"),
+        headers=headers,
         timeout=30,
     )
-    response.raise_for_status()
-    data = response.json()
 
     if "error_code" in data:
-        raise RuntimeError(f"Baidu OCR error: {data}")
+        raise AdapterResponseError(
+            message="Baidu OCR returned error",
+            provider="ocr",
+            operation="general_basic",
+            details={"response": data},
+        )
 
     words = [item["words"] for item in data.get("words_result", []) if "words" in item]
     return "\n".join(words)
@@ -65,4 +88,3 @@ def ocr_text_from_file(file_obj: BinaryIO) -> str:
 def ocr_text_from_path(path: str) -> str:
     with open(path, "rb") as file_obj:
         return ocr_text_from_file(file_obj)
-

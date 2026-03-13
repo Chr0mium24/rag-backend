@@ -4,9 +4,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-import requests
-
-from adapters.common import get_env
+from adapters.common import (
+    AdapterInputError,
+    AdapterResponseError,
+    get_env,
+    request_with_retry,
+)
 
 DEFAULT_BASE_URL = "https://down.mptext.top"
 DOWNLOAD_PATH = "/api/public/v1/download"
@@ -18,21 +21,30 @@ def _get_base_url(base_url: str | None = None) -> str:
     return value.rstrip("/")
 
 
-def _request_download(url: str, fmt: str, base_url: str | None = None, timeout: int = 30) -> requests.Response:
+def _request_download(url: str, fmt: str, base_url: str | None = None, timeout: int = 30):
     if fmt not in SUPPORTED_FORMATS:
-        raise ValueError(f"Unsupported format: {fmt}")
+        raise AdapterInputError(
+            message="Unsupported wechat download format",
+            provider="wechat",
+            operation="download",
+            details={"format": fmt},
+        )
 
     endpoint = f"{_get_base_url(base_url)}{DOWNLOAD_PATH}"
-    response = requests.get(
-        endpoint,
+    response = request_with_retry(
+        method="GET",
+        url=endpoint,
+        provider="wechat",
+        operation="download",
         params={"url": url, "format": fmt},
         timeout=timeout,
     )
-    response.raise_for_status()
     if response.status_code == 204 or not response.content:
-        raise RuntimeError(
-            "WeChat download API returned empty content. "
-            "Check article URL or switch WECHAT_EXPORTER_BASE_URL."
+        raise AdapterResponseError(
+            message="WeChat download API returned empty content",
+            provider="wechat",
+            operation="download",
+            details={"url": url, "base_url": _get_base_url(base_url), "format": fmt},
         )
     return response
 
@@ -50,10 +62,20 @@ def get_wechat_article_content(
             data = response.json()
         except Exception as exc:  # noqa: BLE001
             sample = response.text[:300]
-            raise RuntimeError(f"WeChat API did not return JSON: {sample}") from exc
+            raise AdapterResponseError(
+                message="WeChat API did not return JSON",
+                provider="wechat",
+                operation="get_content",
+                details={"body_preview": sample, "url": url, "format": fmt},
+            ) from exc
         base_resp = data.get("base_resp", {})
         if base_resp and base_resp.get("ret", 0) != 0:
-            raise RuntimeError(f"WeChat API error: {data}")
+            raise AdapterResponseError(
+                message="WeChat API returned business error",
+                provider="wechat",
+                operation="get_content",
+                details={"response": data},
+            )
         return data
 
     text = response.text
@@ -62,7 +84,12 @@ def get_wechat_article_content(
         data = response.json()
         base_resp = data.get("base_resp", {})
         if base_resp and base_resp.get("ret", 0) != 0:
-            raise RuntimeError(f"WeChat API error: {data}")
+            raise AdapterResponseError(
+                message="WeChat API returned business error",
+                provider="wechat",
+                operation="get_content",
+                details={"response": data},
+            )
     return text
 
 
