@@ -1,0 +1,22 @@
+export const dom = {
+  textInput: document.getElementById("textInput"),
+  apiKeyInput: document.getElementById("apiKeyInput"),
+  submitTextBtn: document.getElementById("submitTextBtn"),
+  pickFileBtn: document.getElementById("pickFileBtn"),
+  fileInput: document.getElementById("fileInput"),
+  fileNameLabel: document.getElementById("fileNameLabel"),
+  statusText: document.getElementById("statusText"),
+  resultView: document.getElementById("resultView"),
+  providerTag: document.getElementById("providerTag"),
+  routeTag: document.getElementById("routeTag"),
+  warnTag: document.getElementById("warnTag"),
+};
+
+export function assertDomReady() {
+  const missing = Object.entries(dom)
+    .filter(([, value]) => !value)
+    .map(([key]) => key);
+  if (missing.length > 0) {
+    throw new Error(`Missing DOM nodes: ${missing.join(", ")}`);
+  }
+}
