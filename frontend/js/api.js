@@ -20,7 +20,7 @@ async function parseResponse(response) {
 }
 
 export async function processText(text, apiKey) {
-  const response = await fetch("/v1/process_text", {
+  const response = await fetch("/debug/v1/process_text", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -34,7 +34,7 @@ export async function processText(text, apiKey) {
 export async function processFile(file, apiKey) {
   const form = new FormData();
   form.append("file", file, file.name);
-  const response = await fetch("/v1/process_file", {
+  const response = await fetch("/debug/v1/process_file", {
     method: "POST",
     headers: getAuthHeaders(apiKey),
     body: form,

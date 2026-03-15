@@ -34,9 +34,18 @@ def get_env(name: str, default: str | None = None) -> str | None:
     return os.getenv(name, default)
 
 
+def set_env(name: str, value: str) -> None:
+    load_env_file()
+    os.environ[name] = value
+
+
+def unset_env(name: str) -> None:
+    load_env_file()
+    os.environ.pop(name, None)
+
+
 def require_env(name: str) -> str:
     value = get_env(name)
     if not value:
         raise RuntimeError(f"Missing required env var: {name}")
     return value
-

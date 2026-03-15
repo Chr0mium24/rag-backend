@@ -29,6 +29,8 @@ IMAGE_SUFFIXES = (
     ".tif",
     ".tiff",
 )
+AUTHOR_BILI_PAGE_SIZE = 50
+AUTHOR_XHS_LIMIT = 100
 
 
 def _is_http_url(value: str) -> bool:
@@ -194,7 +196,7 @@ def process_text(text: str) -> AppResult:
             host = (urlparse(raw).netloc or "").lower()
             if "bilibili.com" in host or "b23.tv" in host:
                 payload = (
-                    adapters.get_author_videos_payload(raw)
+                    adapters.get_author_videos_payload(raw, page_size=AUTHOR_BILI_PAGE_SIZE)
                     if _is_bili_author_url(raw)
                     else adapters.get_video_payload(raw)
                 )
@@ -207,7 +209,7 @@ def process_text(text: str) -> AppResult:
                 )
             if "xiaohongshu.com" in host or "xhslink.com" in host:
                 if _is_xhs_user_url(raw):
-                    payload = adapters.get_xhs_user_notes_payload(raw)
+                    payload = adapters.get_xhs_user_notes_payload(raw, limit=AUTHOR_XHS_LIMIT)
                     return _success(
                         provider="xhs",
                         input_text=raw,

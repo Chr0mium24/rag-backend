@@ -8,6 +8,10 @@ _EXPORT_MAP = {
     "get_xhs_note_payload": ("adapters.xhs.article", "get_xhs_note_payload"),
     "get_xhs_user_notes": ("adapters.xhs.article", "get_xhs_user_notes"),
     "get_xhs_user_notes_payload": ("adapters.xhs.article", "get_xhs_user_notes_payload"),
+    "get_xhs_user_likes": ("adapters.xhs.article", "get_xhs_user_likes"),
+    "get_xhs_user_likes_payload": ("adapters.xhs.article", "get_xhs_user_likes_payload"),
+    "get_xhs_user_collects": ("adapters.xhs.article", "get_xhs_user_collects"),
+    "get_xhs_user_collects_payload": ("adapters.xhs.article", "get_xhs_user_collects_payload"),
 }
 
 __all__ = list(_EXPORT_MAP.keys())

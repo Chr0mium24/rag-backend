@@ -6,8 +6,8 @@ import sys
 import threading
 import types
 from pathlib import Path
-from typing import Any, Literal, TypedDict
-from urllib.parse import urlparse
+from typing import Any, Callable, Literal, TypedDict
+from urllib.parse import parse_qs, urlparse
 
 from adapters.common import (
     AdapterConfigError,
@@ -73,6 +73,22 @@ class XHSUserNotesPayload(TypedDict):
     provider: Literal["xhs"]
     input: str
     route: Literal["author"]
+    warnings: list[str]
+    data: XHSUserNotesData
+
+
+class XHSUserLikesPayload(TypedDict):
+    provider: Literal["xhs"]
+    input: str
+    route: Literal["likes"]
+    warnings: list[str]
+    data: XHSUserNotesData
+
+
+class XHSUserCollectsPayload(TypedDict):
+    provider: Literal["xhs"]
+    input: str
+    route: Literal["collects"]
     warnings: list[str]
     data: XHSUserNotesData
 
@@ -187,28 +203,70 @@ def _extract_user_id_from_user_url(user_url: str) -> str:
 
 
 def _build_user_note_item(raw: dict[str, Any]) -> XHSUserNoteItem:
+    def _to_int(value: Any) -> int | None:
+        if isinstance(value, int):
+            return value
+        if isinstance(value, str):
+            try:
+                return int(value)
+            except ValueError:
+                return None
+        return None
+
     note_card = raw.get("note_card") if isinstance(raw.get("note_card"), dict) else {}
-    interact = note_card.get("interact_info") if isinstance(note_card.get("interact_info"), dict) else {}
-    note_id = raw.get("id") if isinstance(raw.get("id"), str) else None
+    interact = (
+        note_card.get("interact_info")
+        if isinstance(note_card.get("interact_info"), dict)
+        else (raw.get("interact_info") if isinstance(raw.get("interact_info"), dict) else {})
+    )
+    note_id = (
+        raw.get("id")
+        if isinstance(raw.get("id"), str)
+        else (raw.get("note_id") if isinstance(raw.get("note_id"), str) else None)
+    )
+    title = ""
+    if isinstance(note_card.get("title"), str):
+        title = note_card.get("title", "")
+    elif isinstance(raw.get("display_title"), str):
+        title = raw.get("display_title", "")
+    elif isinstance(raw.get("title"), str):
+        title = raw.get("title", "")
+
+    desc = note_card.get("desc") if isinstance(note_card.get("desc"), str) else ""
+    note_type = note_card.get("type") if isinstance(note_card.get("type"), str) else None
+    if note_type is None and isinstance(raw.get("type"), str):
+        note_type = raw.get("type")
+
+    image_urls = _pick_image_urls(note_card)
+    if not image_urls:
+        cover = raw.get("cover") if isinstance(raw.get("cover"), dict) else {}
+        info_list = cover.get("info_list") if isinstance(cover.get("info_list"), list) else []
+        for info in info_list:
+            if isinstance(info, dict) and isinstance(info.get("url"), str) and info["url"]:
+                image_urls.append(info["url"])
+
+    xsec_token = raw.get("xsec_token") if isinstance(raw.get("xsec_token"), str) else ""
+    note_url = _normalize_note_url(raw.get("url"), note_id)
+    if note_url is None and note_id:
+        if xsec_token:
+            note_url = (
+                f"https://www.xiaohongshu.com/explore/{note_id}"
+                f"?xsec_token={xsec_token}&xsec_source=pc_user"
+            )
+        else:
+            note_url = f"https://www.xiaohongshu.com/explore/{note_id}"
+
     return {
         "note_id": note_id,
-        "note_url": _normalize_note_url(raw.get("url"), note_id),
-        "title": note_card.get("title") if isinstance(note_card.get("title"), str) else "",
-        "desc": note_card.get("desc") if isinstance(note_card.get("desc"), str) else "",
-        "type": note_card.get("type") if isinstance(note_card.get("type"), str) else None,
-        "liked_count": interact.get("liked_count")
-        if isinstance(interact.get("liked_count"), int)
-        else None,
-        "collected_count": interact.get("collected_count")
-        if isinstance(interact.get("collected_count"), int)
-        else None,
-        "comment_count": interact.get("comment_count")
-        if isinstance(interact.get("comment_count"), int)
-        else None,
-        "share_count": interact.get("share_count")
-        if isinstance(interact.get("share_count"), int)
-        else None,
-        "image_urls": _pick_image_urls(note_card),
+        "note_url": note_url,
+        "title": title,
+        "desc": desc,
+        "type": note_type,
+        "liked_count": _to_int(interact.get("liked_count")),
+        "collected_count": _to_int(interact.get("collected_count")),
+        "comment_count": _to_int(interact.get("comment_count")),
+        "share_count": _to_int(interact.get("share_count")),
+        "image_urls": image_urls,
         "video_url": _pick_video_url(note_card),
         "publish_ts": note_card.get("time") if isinstance(note_card.get("time"), int) else None,
     }
@@ -305,6 +363,155 @@ def _init_xhs_runtime(vendor_dir: Path) -> None:
         _XHS_INITIALIZED = True
 
 
+def _page_fetch_user_notes(
+    xhs_apis: Any,
+    user_id: str,
+    cursor: str,
+    cookies_str: str,
+    xsec_token: str,
+    xsec_source: str,
+    proxies: dict[str, str] | None,
+) -> tuple[bool, str, Any]:
+    return xhs_apis.get_user_note_info(
+        user_id=user_id,
+        cursor=cursor,
+        cookies_str=cookies_str,
+        xsec_token=xsec_token,
+        xsec_source=xsec_source,
+        proxies=proxies,
+    )
+
+
+def _page_fetch_user_likes(
+    xhs_apis: Any,
+    user_id: str,
+    cursor: str,
+    cookies_str: str,
+    xsec_token: str,
+    xsec_source: str,
+    proxies: dict[str, str] | None,
+) -> tuple[bool, str, Any]:
+    return xhs_apis.get_user_like_note_info(
+        user_id=user_id,
+        cursor=cursor,
+        cookies_str=cookies_str,
+        xsec_token=xsec_token,
+        xsec_source=xsec_source,
+        proxies=proxies,
+    )
+
+
+def _page_fetch_user_collects(
+    xhs_apis: Any,
+    user_id: str,
+    cursor: str,
+    cookies_str: str,
+    xsec_token: str,
+    xsec_source: str,
+    proxies: dict[str, str] | None,
+) -> tuple[bool, str, Any]:
+    return xhs_apis.get_user_collect_note_info(
+        user_id=user_id,
+        cursor=cursor,
+        cookies_str=cookies_str,
+        xsec_token=xsec_token,
+        xsec_source=xsec_source,
+        proxies=proxies,
+    )
+
+
+def _collect_user_notes(
+    *,
+    user_url: str,
+    cookies_str: str | None,
+    proxies: dict[str, str] | None,
+    limit: int | None,
+    operation: str,
+    default_xsec_source: str,
+    page_fetcher: Callable[..., tuple[bool, str, Any]],
+) -> XHSUserNotesData:
+    _validate_user_url(user_url)
+    cookies = cookies_str or get_env(XHS_COOKIES_ENV)
+    if not cookies:
+        raise AdapterConfigError(
+            message=f"Missing cookies. Set env var {XHS_COOKIES_ENV}.",
+            provider="xhs",
+            operation=operation,
+        )
+    if limit is not None and limit < 1:
+        raise AdapterInputError(
+            message="limit must be >= 1",
+            provider="xhs",
+            operation=operation,
+            details={"limit": limit},
+        )
+
+    vendor_dir = ensure_vendor_on_path("xhs")
+    _init_xhs_runtime(vendor_dir)
+    from apis.xhs_pc_apis import XHS_Apis
+
+    xhs_apis = XHS_Apis()
+    user_id = _extract_user_id_from_user_url(user_url)
+    query = parse_qs(urlparse(user_url).query)
+    xsec_token = ((query.get("xsec_token") or [""])[0] or "").strip()
+    xsec_source = ((query.get("xsec_source") or [default_xsec_source])[0] or default_xsec_source).strip()
+    cursor = ""
+    raw_notes: list[dict[str, Any]] = []
+    max_pages = 50
+
+    for _ in range(max_pages):
+        success, msg, page_data = page_fetcher(
+            xhs_apis,
+            user_id,
+            cursor,
+            cookies,
+            xsec_token,
+            xsec_source,
+            proxies,
+        )
+        if not success:
+            raise AdapterResponseError(
+                message="XHS API returned failure",
+                provider="xhs",
+                operation=operation,
+                details={"user_url": user_url, "msg": str(msg), "cursor": cursor},
+            )
+        if not isinstance(page_data, dict):
+            raise AdapterResponseError(
+                message="XHS API returned invalid payload",
+                provider="xhs",
+                operation=operation,
+                details={"user_url": user_url, "cursor": cursor},
+            )
+
+        data = page_data.get("data") if isinstance(page_data.get("data"), dict) else {}
+        notes = data.get("notes")
+        if not isinstance(notes, list):
+            notes = []
+
+        for item in notes:
+            if isinstance(item, dict):
+                raw_notes.append(item)
+            if limit is not None and len(raw_notes) >= limit:
+                break
+        if limit is not None and len(raw_notes) >= limit:
+            break
+
+        has_more = bool(data.get("has_more"))
+        next_cursor = data.get("cursor")
+        cursor = str(next_cursor or "")
+        if not has_more or not notes:
+            break
+
+    parsed_notes = [_build_user_note_item(item) for item in raw_notes if isinstance(item, dict)]
+    return {
+        "user_id": user_id,
+        "user_url": _normalize_user_profile_url(user_url, user_id),
+        "notes": parsed_notes,
+        "count": len(parsed_notes),
+    }
+
+
 def get_xhs_note_info(
     note_url: str,
     cookies_str: str | None = None,
@@ -386,48 +593,15 @@ def get_xhs_user_notes(
     proxies: dict[str, str] | None = None,
     limit: int | None = None,
 ) -> XHSUserNotesData:
-    _validate_user_url(user_url)
-    cookies = cookies_str or get_env(XHS_COOKIES_ENV)
-    if not cookies:
-        raise AdapterConfigError(
-            message=f"Missing cookies. Set env var {XHS_COOKIES_ENV}.",
-            provider="xhs",
-            operation="get_user_notes",
-        )
-    if limit is not None and limit < 1:
-        raise AdapterInputError(
-            message="limit must be >= 1",
-            provider="xhs",
-            operation="get_user_notes",
-            details={"limit": limit},
-        )
-
-    vendor_dir = ensure_vendor_on_path("xhs")
-    _init_xhs_runtime(vendor_dir)
-    from apis.xhs_pc_apis import XHS_Apis
-
-    xhs_apis = XHS_Apis()
-    success, msg, notes = xhs_apis.get_user_all_notes(user_url, cookies, proxies)
-    if not success:
-        raise AdapterResponseError(
-            message="XHS API returned failure",
-            provider="xhs",
-            operation="get_user_notes",
-            details={"user_url": user_url, "msg": str(msg)},
-        )
-
-    raw_notes = notes if isinstance(notes, list) else []
-    if limit is not None:
-        raw_notes = raw_notes[:limit]
-
-    parsed_notes = [_build_user_note_item(item) for item in raw_notes if isinstance(item, dict)]
-    user_id = _extract_user_id_from_user_url(user_url)
-    return {
-        "user_id": user_id,
-        "user_url": _normalize_user_profile_url(user_url, user_id),
-        "notes": parsed_notes,
-        "count": len(parsed_notes),
-    }
+    return _collect_user_notes(
+        user_url=user_url,
+        cookies_str=cookies_str,
+        proxies=proxies,
+        limit=limit,
+        operation="get_user_notes",
+        default_xsec_source="pc_user",
+        page_fetcher=_page_fetch_user_notes,
+    )
 
 
 def get_xhs_user_notes_payload(
@@ -442,6 +616,80 @@ def get_xhs_user_notes_payload(
         "route": "author",
         "warnings": [],
         "data": get_xhs_user_notes(
+            user_url=user_url,
+            cookies_str=cookies_str,
+            proxies=proxies,
+            limit=limit,
+        ),
+    }
+
+
+def get_xhs_user_likes(
+    user_url: str,
+    cookies_str: str | None = None,
+    proxies: dict[str, str] | None = None,
+    limit: int | None = None,
+) -> XHSUserNotesData:
+    return _collect_user_notes(
+        user_url=user_url,
+        cookies_str=cookies_str,
+        proxies=proxies,
+        limit=limit,
+        operation="get_user_likes",
+        default_xsec_source="pc_user",
+        page_fetcher=_page_fetch_user_likes,
+    )
+
+
+def get_xhs_user_likes_payload(
+    user_url: str,
+    cookies_str: str | None = None,
+    proxies: dict[str, str] | None = None,
+    limit: int | None = None,
+) -> XHSUserLikesPayload:
+    return {
+        "provider": "xhs",
+        "input": user_url,
+        "route": "likes",
+        "warnings": [],
+        "data": get_xhs_user_likes(
+            user_url=user_url,
+            cookies_str=cookies_str,
+            proxies=proxies,
+            limit=limit,
+        ),
+    }
+
+
+def get_xhs_user_collects(
+    user_url: str,
+    cookies_str: str | None = None,
+    proxies: dict[str, str] | None = None,
+    limit: int | None = None,
+) -> XHSUserNotesData:
+    return _collect_user_notes(
+        user_url=user_url,
+        cookies_str=cookies_str,
+        proxies=proxies,
+        limit=limit,
+        operation="get_user_collects",
+        default_xsec_source="pc_search",
+        page_fetcher=_page_fetch_user_collects,
+    )
+
+
+def get_xhs_user_collects_payload(
+    user_url: str,
+    cookies_str: str | None = None,
+    proxies: dict[str, str] | None = None,
+    limit: int | None = None,
+) -> XHSUserCollectsPayload:
+    return {
+        "provider": "xhs",
+        "input": user_url,
+        "route": "collects",
+        "warnings": [],
+        "data": get_xhs_user_collects(
             user_url=user_url,
             cookies_str=cookies_str,
             proxies=proxies,

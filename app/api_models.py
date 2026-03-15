@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -18,3 +20,68 @@ class ProcessBatchRequest(BaseModel):
         min_length=1,
         description="Batch input texts to route and process.",
     )
+
+
+class XHSNoteRequest(BaseModel):
+    note_url: str = Field(..., min_length=1, description="XHS note URL.")
+
+
+class XHSUserRequest(BaseModel):
+    user_url: str = Field(..., min_length=1, description="XHS user profile URL.")
+    limit: int | None = Field(
+        default=None,
+        ge=1,
+        description="Optional max notes to return.",
+    )
+
+
+class BiliVideoRequest(BaseModel):
+    video_url_or_bvid: str = Field(..., min_length=1, description="Bilibili video URL or BVID.")
+    page_index: int = Field(default=0, ge=0, description="Video page index.")
+    prefer_lang: str | None = Field(default=None, description="Preferred subtitle language.")
+
+
+class BiliAuthorVideosRequest(BaseModel):
+    mid_or_url: str = Field(..., min_length=1, description="Bilibili author URL or mid.")
+    page: int = Field(default=1, ge=1, description="Page number.")
+    page_size: int = Field(default=20, ge=1, le=50, description="Page size.")
+    keyword: str = Field(default="", description="Optional keyword filter.")
+    order: Literal["pubdate", "click", "stow"] = Field(default="pubdate", description="Sort order.")
+
+
+class BiliFavoriteFoldersRequest(BaseModel):
+    mid_or_url: str | None = Field(
+        default=None,
+        description="Bilibili author URL or mid. Leave empty to use self from BILI_COOKIE.",
+    )
+
+
+class BiliFavoriteContentRequest(BaseModel):
+    media_id: int = Field(..., ge=1, description="Favorite folder media_id.")
+    page: int = Field(default=1, ge=1, description="Page number.")
+    page_size: int = Field(default=20, ge=1, le=50, description="Page size.")
+    keyword: str = Field(default="", description="Optional keyword filter.")
+    order: Literal["mtime", "view", "pubtime"] = Field(default="mtime", description="Sort order.")
+    tid: int = Field(default=0, ge=0, description="Partition id, 0 for all.")
+
+
+class WechatArticleRequest(BaseModel):
+    url: str = Field(..., min_length=1, description="Wechat article URL.")
+    fmt: Literal["auto", "html", "json"] = Field(default="json", description="Output format.")
+
+
+class JinaUrlRequest(BaseModel):
+    url: str = Field(..., min_length=1, description="Generic URL for Jina parsing.")
+
+
+class OCRUrlRequest(BaseModel):
+    url: str = Field(..., min_length=1, description="Image URL for OCR.")
+
+
+class ProviderCookieSetRequest(BaseModel):
+    provider: Literal["xhs", "bili"] = Field(..., description="Provider key.")
+    cookie: str = Field(..., min_length=1, description="Raw cookie string.")
+
+
+class ProviderCookieClearRequest(BaseModel):
+    provider: Literal["xhs", "bili"] = Field(..., description="Provider key.")

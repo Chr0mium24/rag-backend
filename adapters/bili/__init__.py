@@ -9,6 +9,10 @@ _EXPORT_MAP = {
     "get_video_subtitle_text": ("adapters.bili.subtitle", "get_video_subtitle_text"),
     "get_author_videos": ("adapters.bili.subtitle", "get_author_videos"),
     "get_author_videos_payload": ("adapters.bili.subtitle", "get_author_videos_payload"),
+    "get_favorite_folders": ("adapters.bili.subtitle", "get_favorite_folders"),
+    "get_favorite_folders_payload": ("adapters.bili.subtitle", "get_favorite_folders_payload"),
+    "get_favorite_folder_content": ("adapters.bili.subtitle", "get_favorite_folder_content"),
+    "get_favorite_folder_content_payload": ("adapters.bili.subtitle", "get_favorite_folder_content_payload"),
 }
 
 __all__ = list(_EXPORT_MAP.keys())

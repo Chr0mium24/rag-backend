@@ -1,5 +1,5 @@
 from adapters.common.config import get_adapter_config, get_provider_config, load_adapter_config
-from adapters.common.env import get_env, load_env_file, require_env
+from adapters.common.env import get_env, load_env_file, require_env, set_env, unset_env
 from adapters.common.errors import (
     AdapterConfigError,
     AdapterError,
@@ -26,4 +26,6 @@ __all__ = [
     "request_text",
     "request_with_retry",
     "require_env",
+    "set_env",
+    "unset_env",
 ]
