@@ -3,8 +3,10 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
+from adapters.common.errors import AdapterInputError
 from app.cookie_service import CookieLoginError, CookieService
 from app.json_utils import parse_json_object
+from app.provider_service import ProviderService
 from app.rag_app_service import RAGApplicationService
 
 
@@ -64,6 +66,22 @@ class RAGApplicationServiceTests(unittest.TestCase):
         service = RAGApplicationService(rag_service=object())
         with self.assertRaisesRegex(ValueError, "Provide at least one of `title` or `metadata`."):
             service.update_source(source_id="s1")
+
+
+class ProviderServiceTests(unittest.TestCase):
+    def test_ocr_file_rejects_empty_payload(self) -> None:
+        service = ProviderService()
+        with self.assertRaises(AdapterInputError):
+            service.ocr_file(file_name="empty.txt", file_bytes=b"")
+
+    def test_ocr_url_returns_standard_payload(self) -> None:
+        service = ProviderService()
+        with patch("app.provider_service.ocr_text_from_url", return_value="hello"):
+            result = service.ocr_url(url="https://example.com/a.png")
+
+        self.assertEqual(result["provider"], "ocr")
+        self.assertEqual(result["route"], "url")
+        self.assertEqual(result["data"]["text"], "hello")
 
 
 if __name__ == "__main__":

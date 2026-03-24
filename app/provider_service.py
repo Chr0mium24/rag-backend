@@ -5,9 +5,22 @@ from io import BytesIO
 import re
 from typing import Any
 
+from adapters.bili import (
+    get_author_videos_payload,
+    get_favorite_folder_content_payload,
+    get_favorite_folders_payload,
+    get_video_payload,
+)
 from adapters.common.errors import AdapterError, AdapterInputError
+from adapters.jina import get_jina_url_payload
 from adapters.ocr import ocr_text_from_file, ocr_text_from_url
+from adapters.wechat import get_wechat_article_payload
 from adapters.xhs import get_xhs_note_payload
+from adapters.xhs import (
+    get_xhs_user_collects_payload,
+    get_xhs_user_likes_payload,
+    get_xhs_user_notes_payload,
+)
 from app.input_registry import InputProcessor, build_processors
 from app.schemas import (
     AppErrorPayload,
@@ -105,6 +118,86 @@ class ProviderService:
                 route="file",
                 exc=exc,
             )
+
+    def xhs_note(self, *, note_url: str) -> dict:
+        return get_xhs_note_payload(note_url)
+
+    def xhs_author_notes(self, *, user_url: str, limit: int | None = None) -> dict:
+        return get_xhs_user_notes_payload(user_url, limit=limit)
+
+    def xhs_user_likes(self, *, user_url: str, limit: int | None = None) -> dict:
+        return get_xhs_user_likes_payload(user_url, limit=limit)
+
+    def xhs_user_collects(self, *, user_url: str, limit: int | None = None) -> dict:
+        return get_xhs_user_collects_payload(user_url, limit=limit)
+
+    def bili_video(
+        self,
+        *,
+        video_url_or_bvid: str,
+        page_index: int = 0,
+        prefer_lang: str | None = None,
+    ) -> dict:
+        return get_video_payload(video_url_or_bvid, page_index=page_index, prefer_lang=prefer_lang)
+
+    def bili_author_videos(
+        self,
+        *,
+        mid_or_url: str,
+        page: int = 1,
+        page_size: int = 20,
+        keyword: str = "",
+        order: str = "pubdate",
+    ) -> dict:
+        return get_author_videos_payload(
+            mid_or_url=mid_or_url,
+            page=page,
+            page_size=page_size,
+            keyword=keyword,
+            order=order,
+        )
+
+    def bili_favorite_folders(self, *, mid_or_url: str | None = None) -> dict:
+        return get_favorite_folders_payload(mid_or_url)
+
+    def bili_favorite_content(
+        self,
+        *,
+        media_id: int,
+        page: int = 1,
+        page_size: int = 20,
+        keyword: str = "",
+        order: str = "mtime",
+        tid: int = 0,
+    ) -> dict:
+        return get_favorite_folder_content_payload(
+            media_id=media_id,
+            page=page,
+            page_size=page_size,
+            keyword=keyword,
+            order=order,
+            tid=tid,
+        )
+
+    def wechat_article(self, *, url: str, fmt: str = "json") -> dict:
+        return get_wechat_article_payload(url, fmt=fmt)
+
+    def jina_url(self, *, url: str) -> dict:
+        return get_jina_url_payload(url)
+
+    def ocr_url(self, *, url: str) -> dict:
+        return _ocr_payload(input_text=url, route="url", text=ocr_text_from_url(url))
+
+    def ocr_file(self, *, file_name: str, file_bytes: bytes) -> dict:
+        name = (file_name or "").strip() or "upload.bin"
+        if not file_bytes:
+            raise AdapterInputError(
+                message="Uploaded file is empty.",
+                provider="ocr",
+                operation="process_file",
+                details={"file_name": name},
+            )
+        return _ocr_payload(input_text=name, route="file", text=ocr_text_from_file(BytesIO(file_bytes)), file_name=name)
 
     def handle_xhs_with_image_ocr(self, raw: str) -> AppSuccessPayload:
         payload = get_xhs_note_payload(raw)
@@ -210,4 +303,17 @@ def _failure(
         "route": route,
         "warnings": warnings or [],
         "error": _adapter_error_payload(exc),
+    }
+
+
+def _ocr_payload(*, input_text: str, route: str, text: str, file_name: str | None = None) -> dict:
+    data = {"text": text}
+    if file_name is not None:
+        data["file_name"] = file_name
+    return {
+        "provider": "ocr",
+        "input": input_text,
+        "route": route,
+        "warnings": [],
+        "data": data,
     }
