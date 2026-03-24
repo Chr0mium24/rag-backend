@@ -119,6 +119,11 @@ def normalize_text_input(text: str, *, title: str | None = None) -> ExtractedDoc
                 "route": result["route"],
                 "warnings": result.get("warnings", []),
                 "ingest_mode": "auto_route",
+                "source_summary": _build_source_summary(
+                    provider=result["provider"],
+                    source_ref=raw,
+                    data=result["data"],
+                ),
             },
         )
 
@@ -326,6 +331,94 @@ def _render_structured_payload(data: dict[str, Any]) -> str:
     return _normalize_text("\n\n".join(parts))
 
 
+def _build_source_summary(*, provider: str, source_ref: str, data: dict[str, Any]) -> dict[str, Any]:
+    if provider == "bili":
+        subtitle = data.get("subtitle") if isinstance(data.get("subtitle"), dict) else {}
+        return _strip_none(
+            {
+                "provider": "bili",
+                "source_ref": source_ref,
+                "title": data.get("title"),
+                "video_page_url": data.get("video_page_url"),
+                "bvid": data.get("bvid"),
+                "aid": data.get("aid"),
+                "cid": data.get("cid"),
+                "page_index": data.get("page_index"),
+                "page_part": data.get("page_part"),
+                "description": data.get("description"),
+                "duration_seconds": data.get("duration_seconds"),
+                "pubdate": data.get("pubdate"),
+                "up_mid": data.get("up_mid"),
+                "up_name": data.get("up_name"),
+                "up_homepage": data.get("up_homepage"),
+                "subtitle_language": subtitle.get("language"),
+                "subtitle_language_doc": subtitle.get("language_doc"),
+                "subtitle_text": subtitle.get("text"),
+            }
+        )
+
+    if provider == "xhs":
+        return _strip_none(
+            {
+                "provider": "xhs",
+                "source_ref": source_ref,
+                "note_id": data.get("note_id"),
+                "note_url": data.get("note_url") or source_ref,
+                "title": data.get("title"),
+                "description": data.get("desc") or data.get("description"),
+                "note_type": data.get("type"),
+                "user_id": data.get("user_id"),
+                "nickname": data.get("nickname"),
+                "liked_count": data.get("liked_count"),
+                "collected_count": data.get("collected_count"),
+                "comment_count": data.get("comment_count"),
+                "share_count": data.get("share_count"),
+                "image_urls": data.get("image_urls"),
+                "video_url": data.get("video_url"),
+                "image_ocr_text": data.get("image_ocr_text"),
+            }
+        )
+
+    if provider == "wechat":
+        return _strip_none(
+            {
+                "provider": "wechat",
+                "source_ref": source_ref,
+                "url": data.get("url") or source_ref,
+                "title": data.get("title"),
+                "author": data.get("author"),
+                "content": data.get("content") or data.get("text") or data.get("markdown"),
+            }
+        )
+
+    if provider == "jina":
+        return _strip_none(
+            {
+                "provider": "jina",
+                "source_ref": source_ref,
+                "url": data.get("url") or source_ref,
+                "content": data.get("text") or data.get("content"),
+            }
+        )
+
+    if provider == "ocr":
+        return _strip_none(
+            {
+                "provider": "ocr",
+                "source_ref": source_ref,
+                "text": data.get("text"),
+            }
+        )
+
+    return _strip_none(
+        {
+            "provider": provider,
+            "source_ref": source_ref,
+            "title": _guess_title(data),
+        }
+    )
+
+
 def _collect_searchable_strings(value: Any, *, key_path: tuple[str, ...] = ()) -> list[str]:
     parts: list[str] = []
     if isinstance(value, dict):
@@ -347,3 +440,11 @@ def _collect_searchable_strings(value: Any, *, key_path: tuple[str, ...] = ()) -
         return parts
 
     return parts
+
+
+def _strip_none(value: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: item
+        for key, item in value.items()
+        if item is not None and item != "" and item != []
+    }

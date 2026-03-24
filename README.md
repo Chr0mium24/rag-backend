@@ -64,6 +64,10 @@ make run
 make mcp-run
 ```
 
+MCP 接入说明见：
+
+- `MCP.md`
+
 ### 前端说明（调试用）
 
 - 前端源码目录：`frontend/`
