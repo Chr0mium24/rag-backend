@@ -1,15 +1,30 @@
 from __future__ import annotations
 
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from adapters.common import get_env
+from app.memory_service import MarkdownMemoryService, MemoryServiceError
 from app.rag_service import RAGServiceError, get_rag_service
 from app.rag_text import TextExtractionError, extract_text_from_file, normalize_text_input
 
-mcp = FastMCP("rag-backend", json_response=True)
+mcp = FastMCP(
+    "rag-backend",
+    instructions=(
+        "Use this server for project knowledge ingestion, retrieval, and markdown-based memory management. "
+        "RAG tools are for durable knowledge, while memory tools are for compact core/session markdown context."
+    ),
+    host=(get_env("MCP_HOST", "127.0.0.1") or "127.0.0.1"),
+    port=int((get_env("MCP_PORT", "8001") or "8001").strip() or "8001"),
+    streamable_http_path="/",
+    json_response=True,
+)
+
+memory_service = MarkdownMemoryService()
 
 
 @mcp.tool()
@@ -99,6 +114,62 @@ def rag_delete_source(source_id: str) -> dict[str, Any]:
     return get_rag_service().delete_source(source_id=source_id)
 
 
+@mcp.tool()
+def memory_get_core() -> dict[str, Any]:
+    """Read the markdown core memory document."""
+    return memory_service.get_core_memory()
+
+
+@mcp.tool()
+def memory_replace_core(content: str, title: str | None = None) -> dict[str, Any]:
+    """Replace the full markdown core memory document."""
+    return memory_service.replace_core_memory(content=content, title=title)
+
+
+@mcp.tool()
+def memory_append_core(content: str, heading: str | None = None) -> dict[str, Any]:
+    """Append a markdown note to core memory, optionally under a heading."""
+    return memory_service.append_core_memory(content=content, heading=heading)
+
+
+@mcp.tool()
+def memory_list_sessions() -> dict[str, Any]:
+    """List all markdown session memories."""
+    return memory_service.list_session_memories()
+
+
+@mcp.tool()
+def memory_get_session(session_id: str) -> dict[str, Any]:
+    """Read one markdown session memory document."""
+    return memory_service.get_session_memory(session_id=session_id)
+
+
+@mcp.tool()
+def memory_replace_session(session_id: str, content: str, title: str | None = None) -> dict[str, Any]:
+    """Replace the full markdown memory document for one session."""
+    return memory_service.replace_session_memory(
+        session_id=session_id,
+        content=content,
+        title=title,
+    )
+
+
+@mcp.tool()
+def memory_append_session(session_id: str, content: str, heading: str | None = None) -> dict[str, Any]:
+    """Append a markdown note to one session memory, optionally under a heading."""
+    return memory_service.append_session_memory(
+        session_id=session_id,
+        content=content,
+        heading=heading,
+    )
+
+
+@mcp.tool()
+def memory_delete_session(session_id: str) -> dict[str, Any]:
+    """Delete one markdown session memory document."""
+    return memory_service.delete_session_memory(session_id=session_id)
+
+
 def _parse_metadata_json(raw: str | None) -> dict[str, Any]:
     if raw is None or not raw.strip():
         return {}
@@ -111,10 +182,22 @@ def _parse_metadata_json(raw: str | None) -> dict[str, Any]:
     return data
 
 
+def get_streamable_http_mcp_app():
+    return mcp.streamable_http_app()
+
+
+@asynccontextmanager
+async def streamable_http_mcp_lifespan():
+    get_streamable_http_mcp_app()
+    async with mcp.session_manager.run():
+        yield
+
+
 def main() -> None:
+    transport = (get_env("MCP_TRANSPORT", "stdio") or "stdio").strip() or "stdio"
     try:
-        mcp.run(transport="stdio")
-    except (RAGServiceError, TextExtractionError, ValueError) as exc:
+        mcp.run(transport=transport)
+    except (RAGServiceError, TextExtractionError, MemoryServiceError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
 
 
