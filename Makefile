@@ -1,12 +1,18 @@
 SHELL := /bin/bash
 
-.PHONY: bootstrap up down health run mcp-run setup-mcp
+.PHONY: bootstrap up up-api up-all down health run mcp-run setup-mcp
 
 bootstrap:
 	uv sync
 
 up:
 	docker compose up -d qdrant
+
+up-api:
+	docker compose up -d --build api
+
+up-all:
+	docker compose up -d --build
 
 down:
 	docker compose down

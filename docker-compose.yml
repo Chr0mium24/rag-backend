@@ -12,5 +12,21 @@ services:
     volumes:
       - qdrant_storage:/qdrant/storage
 
+  api:
+    build:
+      context: .
+    container_name: rag-backend-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+    depends_on:
+      - qdrant
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./memory:/app/memory
+
 volumes:
   qdrant_storage:

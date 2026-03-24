@@ -20,6 +20,12 @@ uv sync
 make up
 ```
 
+如果想直接把 API + UI 跑成容器：
+
+```bash
+make up-all
+```
+
 ## 2. 配置
 
 1. 复制示例配置：
@@ -57,6 +63,7 @@ make run
 - API 文档：`http://127.0.0.1:8000/docs`
 - 前端页面：`http://127.0.0.1:8000/ui`
 - 健康检查：`http://127.0.0.1:8000/healthz`
+- MCP（挂载在同一服务）：`http://127.0.0.1:8000/mcp/`
 
 如果要给 AI 走 MCP：
 
@@ -71,16 +78,24 @@ MCP 接入说明见：
 ### 前端说明（调试用）
 
 - 前端源码目录：`frontend/`
-- 入口页面：`frontend/index.html`
-- 交互入口：`frontend/js/main.js`
-- 主要模块：`frontend/js/api.js`、`frontend/js/render.js`、`frontend/js/dom.js`
+- 总览页：`frontend/index.html`
+- 入库页：`frontend/ingest.html`
+- 检索页：`frontend/search.html`
+- Sources 管理页：`frontend/sources.html`
+- 共享前端模块：`frontend/js/api.js`、`frontend/js/shared.js`
+- 分页入口脚本：`frontend/js/home.js`、`frontend/js/ingest.js`、`frontend/js/search.js`、`frontend/js/sources.js`
 - 不需要单独启动前端 dev server，跟随 FastAPI 一起由后端静态挂载（`/ui`）。
-- 前端调用的是 debug 路由：`/debug/v1/process_*`。
+- 前端主要调用的是 RAG 路由：`/v1/rag/ingest`、`/v1/rag/search`、`/v1/rag/sources/*`。
 
 常见前端改动流程：
 1. 启动后端（上面的 `uvicorn` 命令）。
-2. 修改 `frontend/index.html` 或 `frontend/js/*.js`。
-3. 浏览器刷新 `http://127.0.0.1:8000/ui` 查看效果（必要时强刷）。
+2. 修改对应页面文件或 `frontend/js/*.js`。
+3. 浏览器刷新 `http://127.0.0.1:8000/ui` 查看效果。
+
+当前 UI 的功能边界：
+- `/ui/ingest.html`：文本、链接、文件入库
+- `/ui/search.html`：语义检索
+- `/ui/sources.html`：source 列表、详情、更新、删除
 
 ## 4. 接口示例
 
