@@ -7,3 +7,6 @@
 [submodule "vendors/wechat-article"]
 	path = vendors/wechat-article
 	url = https://github.com/wechat-article/wechat-article-exporter.git
+[submodule "vendors/wechat-ocr"]
+	path = vendors/wechat-ocr
+	url = https://github.com/swigger/wechat-ocr.git
