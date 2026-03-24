@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import atexit
 import base64
+import importlib.util
+import os
 from pathlib import Path
 import re
+import sys
+import tempfile
+import threading
 from typing import Any, BinaryIO
 from urllib.parse import urlparse
-
-import requests
 
 from adapters.common import (
     AdapterInputError,
@@ -16,33 +20,173 @@ from adapters.common import (
     request_with_retry,
 )
 
-WXOCR_SERVER_URL_ENV = "WXOCR_SERVER_URL"
-DEFAULT_WXOCR_SERVER_URL = "http://127.0.0.1:8080/ocr"
-WXOCR_TIMEOUT_ENV = "WXOCR_TIMEOUT"
-DEFAULT_WXOCR_TIMEOUT = 30.0
+REPO_ROOT = Path(__file__).resolve().parents[2]
+WXOCR_MODULE_DIR_ENV = "WXOCR_MODULE_DIR"
+WXOCR_WECHAT_DIR_ENV = "WXOCR_WECHAT_DIR"
+WXOCR_OCR_EXE_ENV = "WXOCR_OCR_EXE"
+DEFAULT_WXOCR_MODULE_DIR = REPO_ROOT / ".wxocr-build"
+DEFAULT_WXOCR_WECHAT_DIR = REPO_ROOT / ".wxocr-runtime" / "opt" / "wechat"
+SYSTEM_WXOCR_WECHAT_DIR = Path("/opt/wechat")
 DATA_URI_PREFIX = "data:"
 _BASE64_PATTERN = re.compile(r"^[A-Za-z0-9+/=_\-\s]+$")
+_WCOCR_MODULE: Any | None = None
+_WCOCR_INIT_KEY: tuple[str, str] | None = None
+_WCOCR_LOCK = threading.Lock()
 
 
-def _float_env(name: str, default: float) -> float:
-    raw = (get_env(name, "") or "").strip()
-    if not raw:
-        return default
-    try:
-        return float(raw)
-    except ValueError:
-        return default
+def _resolve_path(value: str) -> Path:
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = REPO_ROOT / path
+    return path.resolve()
 
 
-def _get_server_url() -> str:
-    value = (get_env(WXOCR_SERVER_URL_ENV, DEFAULT_WXOCR_SERVER_URL) or DEFAULT_WXOCR_SERVER_URL).strip()
-    if not value:
-        raise AdapterInputError(
-            message="WXOCR server URL is empty.",
+def _candidate_wechat_dirs() -> list[Path]:
+    candidates: list[Path] = []
+    raw = (get_env(WXOCR_WECHAT_DIR_ENV, "") or "").strip()
+    if raw:
+        candidates.append(_resolve_path(raw))
+    candidates.extend([DEFAULT_WXOCR_WECHAT_DIR, SYSTEM_WXOCR_WECHAT_DIR])
+    return candidates
+
+
+def _find_wechat_dir() -> Path:
+    for candidate in _candidate_wechat_dirs():
+        if candidate.is_dir() and (candidate / "wxocr").is_file():
+            return candidate
+    raise AdapterInputError(
+        message="wxocr runtime directory not found.",
+        provider="ocr",
+        operation="config",
+        details={
+            "searched_dirs": [str(path) for path in _candidate_wechat_dirs()],
+            "hint": "Run `make wxocr-setup` or set WXOCR_WECHAT_DIR.",
+        },
+    )
+
+
+def _find_ocr_exe(wechat_dir: Path) -> Path:
+    raw = (get_env(WXOCR_OCR_EXE_ENV, "") or "").strip()
+    candidate = _resolve_path(raw) if raw else wechat_dir / "wxocr"
+    if candidate.is_file():
+        return candidate
+    raise AdapterInputError(
+        message="wxocr executable not found.",
+        provider="ocr",
+        operation="config",
+        details={
+            "ocr_exe": str(candidate),
+            "wechat_dir": str(wechat_dir),
+            "hint": "Run `make wxocr-setup` or set WXOCR_OCR_EXE.",
+        },
+    )
+
+
+def _candidate_module_dirs() -> list[Path]:
+    candidates: list[Path] = []
+    raw = (get_env(WXOCR_MODULE_DIR_ENV, "") or "").strip()
+    if raw:
+        candidates.append(_resolve_path(raw))
+    candidates.append(DEFAULT_WXOCR_MODULE_DIR)
+    return candidates
+
+
+def _load_wcocr_from_path(module_path: Path) -> Any:
+    spec = importlib.util.spec_from_file_location("wcocr", module_path)
+    if spec is None or spec.loader is None:
+        raise AdapterRequestError(
+            message="Failed to load wcocr module spec.",
             provider="ocr",
             operation="config",
+            details={"module_path": str(module_path)},
         )
-    return value
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["wcocr"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _load_wcocr_module() -> Any:
+    global _WCOCR_MODULE
+    if _WCOCR_MODULE is not None:
+        return _WCOCR_MODULE
+
+    try:
+        import wcocr as module  # type: ignore
+
+        _WCOCR_MODULE = module
+        return module
+    except ImportError:
+        pass
+
+    for directory in _candidate_module_dirs():
+        if not directory.exists():
+            continue
+        matches = sorted(directory.glob("wcocr*.so")) + sorted(directory.glob("wcocr*.pyd"))
+        if matches:
+            _WCOCR_MODULE = _load_wcocr_from_path(matches[0])
+            return _WCOCR_MODULE
+
+    raise AdapterInputError(
+        message="wcocr Python module not found.",
+        provider="ocr",
+        operation="config",
+        details={
+            "searched_dirs": [str(path) for path in _candidate_module_dirs()],
+            "hint": "Run `make wxocr-setup` or set WXOCR_MODULE_DIR.",
+        },
+    )
+
+
+def _destroy_wcocr() -> None:
+    global _WCOCR_INIT_KEY
+    if _WCOCR_MODULE is None or _WCOCR_INIT_KEY is None:
+        return
+    destroy = getattr(_WCOCR_MODULE, "destroy", None)
+    if callable(destroy):
+        try:
+            destroy()
+        except Exception:
+            pass
+    _WCOCR_INIT_KEY = None
+
+
+atexit.register(_destroy_wcocr)
+
+
+def _ensure_wcocr_initialized() -> Any:
+    global _WCOCR_INIT_KEY
+
+    module = _load_wcocr_module()
+    wechat_dir = _find_wechat_dir()
+    ocr_exe = _find_ocr_exe(wechat_dir)
+    init_key = (str(ocr_exe), str(wechat_dir))
+
+    with _WCOCR_LOCK:
+        if _WCOCR_INIT_KEY == init_key:
+            return module
+        try:
+            ok = bool(module.init(str(ocr_exe), str(wechat_dir)))
+        except Exception as exc:
+            raise AdapterRequestError(
+                message="Failed to initialize local wxocr runtime.",
+                provider="ocr",
+                operation="config",
+                details={
+                    "ocr_exe": str(ocr_exe),
+                    "wechat_dir": str(wechat_dir),
+                    "error": str(exc),
+                },
+            ) from exc
+        if not ok:
+            raise AdapterRequestError(
+                message="wxocr init returned false.",
+                provider="ocr",
+                operation="config",
+                details={"ocr_exe": str(ocr_exe), "wechat_dir": str(wechat_dir)},
+            )
+        _WCOCR_INIT_KEY = init_key
+    return module
 
 
 def _normalize_base64_image(image_base64: str) -> bytes:
@@ -79,7 +223,7 @@ def _normalize_base64_image(image_base64: str) -> bytes:
 
     try:
         decoded = base64.b64decode(raw, validate=True)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise AdapterInputError(
             message="Input is not valid base64 content.",
             provider="ocr",
@@ -123,6 +267,29 @@ def _extract_text(data: dict[str, Any], *, operation: str) -> str:
     return "\n".join(text for text in texts if text)
 
 
+def _ocr_image_path(image_path: Path, *, operation: str) -> str:
+    module = _ensure_wcocr_initialized()
+    with _WCOCR_LOCK:
+        try:
+            data = module.ocr(str(image_path))
+        except Exception as exc:
+            raise AdapterRequestError(
+                message="Local wxocr OCR call failed.",
+                provider="ocr",
+                operation=operation,
+                details={"path": str(image_path), "error": str(exc)},
+            ) from exc
+
+    if not isinstance(data, dict):
+        raise AdapterResponseError(
+            message="wxocr response is not an object",
+            provider="ocr",
+            operation=operation,
+            details={"path": str(image_path), "response_type": type(data).__name__},
+        )
+    return _extract_text(data, operation=operation)
+
+
 def _ocr_image_bytes(image_bytes: bytes, *, file_name: str, operation: str) -> str:
     if not image_bytes:
         raise AdapterInputError(
@@ -131,60 +298,19 @@ def _ocr_image_bytes(image_bytes: bytes, *, file_name: str, operation: str) -> s
             operation=operation,
         )
 
-    timeout = _float_env(WXOCR_TIMEOUT_ENV, DEFAULT_WXOCR_TIMEOUT)
-    server_url = _get_server_url()
+    suffix = Path(file_name).suffix or ".bin"
+    temp_path: Path | None = None
     try:
-        response = requests.post(
-            server_url,
-            files={"image": (file_name, image_bytes, "application/octet-stream")},
-            timeout=timeout,
-        )
-    except requests.RequestException as exc:
-        raise AdapterRequestError(
-            message="Failed to call local wxocr server",
-            provider="ocr",
-            operation=operation,
-            details={"url": server_url, "error": str(exc)},
-        ) from exc
-
-    if response.status_code >= 400:
-        raise AdapterRequestError(
-            message="wxocr server returned HTTP error",
-            provider="ocr",
-            operation=operation,
-            details={
-                "url": server_url,
-                "status_code": response.status_code,
-                "body_preview": response.text[:400],
-            },
-        )
-
-    try:
-        data = response.json()
-    except ValueError as exc:
-        raise AdapterResponseError(
-            message="wxocr response is not valid JSON",
-            provider="ocr",
-            operation=operation,
-            details={"url": server_url, "body_preview": response.text[:400]},
-        ) from exc
-
-    if not isinstance(data, dict):
-        raise AdapterResponseError(
-            message="wxocr response JSON is not an object",
-            provider="ocr",
-            operation=operation,
-            details={"url": server_url, "json_type": type(data).__name__},
-        )
-
-    if data.get("error"):
-        raise AdapterResponseError(
-            message="wxocr server returned error payload",
-            provider="ocr",
-            operation=operation,
-            details={"url": server_url, "response": data},
-        )
-    return _extract_text(data, operation=operation)
+        with tempfile.NamedTemporaryFile(prefix="wxocr-", suffix=suffix, delete=False) as temp_file:
+            temp_file.write(image_bytes)
+            temp_path = Path(temp_file.name)
+        return _ocr_image_path(temp_path, operation=operation)
+    finally:
+        if temp_path is not None:
+            try:
+                os.unlink(temp_path)
+            except FileNotFoundError:
+                pass
 
 
 def _download_url_bytes(image_url: str, *, operation: str) -> bytes:
@@ -243,4 +369,4 @@ def ocr_text_from_path(path: str) -> str:
             operation="ocr_text_from_path",
             details={"path": path},
         )
-    return _ocr_image_bytes(file_path.read_bytes(), file_name=file_path.name, operation="ocr_text_from_path")
+    return _ocr_image_path(file_path, operation="ocr_text_from_path")

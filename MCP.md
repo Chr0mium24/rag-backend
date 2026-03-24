@@ -107,7 +107,9 @@ uv run python -m app.mcp_server
 - `BILI_COOKIE`
 - `XHS_COOKIES`
 - `JINA_API_KEY`
-- `WXOCR_SERVER_URL`
+- `WXOCR_WECHAT_DIR`
+- `WXOCR_OCR_EXE`
+- `WXOCR_MODULE_DIR`
 
 ### Tool Details
 

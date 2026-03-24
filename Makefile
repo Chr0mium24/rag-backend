@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: bootstrap up up-api up-all down health run mcp-run setup-mcp
+.PHONY: bootstrap up up-api up-all down health run mcp-run setup-mcp wxocr-setup wxocr-test
 
 bootstrap:
 	uv sync
@@ -28,3 +28,9 @@ mcp-run:
 
 setup-mcp:
 	bash scripts/setup-codex-mcp.sh
+
+wxocr-setup:
+	bash scripts/setup-wxocr-linux.sh
+
+wxocr-test:
+	bash scripts/test-wxocr-linux.sh

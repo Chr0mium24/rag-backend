@@ -39,7 +39,9 @@ cp .env.example .env
 
 2. 编辑 `.env`（至少配置以下项）：
 - `APP_API_KEYS`：服务鉴权 key（可多个，逗号分隔）
-- `WXOCR_SERVER_URL`：本地 `wxocr` HTTP 服务地址，默认 `http://127.0.0.1:8080/ocr`
+- `WXOCR_WECHAT_DIR`：本地 WeChat Linux OCR 运行时目录
+- `WXOCR_OCR_EXE`：本地 `wxocr` 可执行文件路径
+- `WXOCR_MODULE_DIR`：本地编译好的 `wcocr` Python 扩展目录
 - `XHS_COOKIES`
 - `BILI_COOKIE`
 - `JINA_API_KEY`（如需 Jina）
@@ -52,46 +54,47 @@ cp .env.example .env
 
 ## 2.1 本地 OCR（wxocr，Linux）
 
-项目现在不再调用远程 OCR API，OCR 走本地 `wxocr` 服务。
+项目现在不再调用远程 OCR API，OCR 直接走本地 `wcocr` Python 扩展。
 
-代码侧只依赖：
+推荐的 Linux 用法不是安装整套桌面微信，也不是补 Windows 的 `wxocr.dll`，而是：
 
-- `WXOCR_SERVER_URL`
+1. 准备 Linux 版 `WeChatLinux_x86_64.deb`
+2. 用仓库脚本解压出 `wxocr` 运行时
+3. 在仓库外部目录编译 `wcocr` Python 扩展
 
-也就是说，这个仓库不会去修改 `vendors/wechat-ocr` 里的源文件，只会把它当本地依赖能力来消费。
+这个仓库不会去修改 `vendors/wechat-ocr` 里的源文件，只会把它当本地依赖能力来消费。
 
-Linux/WSL 下通常需要准备的是：
-
-- `libwcocr.so`
-- `wxocr` 可执行文件，一般类似 `/opt/wechat/wxocr`
-- WeChat runtime 目录，一般类似 `/opt/wechat`
-
-如果你已经把 `wcocr-server` 单独跑起来了，这个项目只需要知道它的地址，不需要额外把 `dll` 放进 Python 项目里。
-
-一个典型的 Linux 启动方式类似：
+直接执行：
 
 ```bash
-cd vendors/wechat-ocr/wcocr-server
-cargo build --release
-
-WCOCR_LIB_PATH=/path/to/libwcocr.so \
-./target/release/wcocr-server \
-  --ocr-exe /opt/wechat/wxocr \
-  --wechat-dir /opt/wechat \
-  --port 8080
+make wxocr-setup
 ```
 
-然后在项目 `.env` 里配置：
+默认会完成：
+
+- 从 `vendors/wechat-ocr/WeChatLinux_x86_64.deb` 解压运行时到 `.wxocr-runtime/opt/wechat`
+- 用 `vendors/wechat-ocr` 源码在仓库外部编译 `wcocr` 扩展到 `.wxocr-build`
+- 保持 `vendors/wechat-ocr` 源目录不改动
+
+建议在 `.env` 里配成：
 
 ```bash
-WXOCR_SERVER_URL=http://127.0.0.1:8080/ocr
+WXOCR_WECHAT_DIR=.wxocr-runtime/opt/wechat
+WXOCR_OCR_EXE=.wxocr-runtime/opt/wechat/wxocr
+WXOCR_MODULE_DIR=.wxocr-build
+```
+
+快速自测：
+
+```bash
+make wxocr-test
 ```
 
 注意：
 
-- 在你当前这台 Linux/WSL 机器上，一般不是补 `wxocr.dll`。
-- `wxocr.dll` 是 Windows 侧常见产物；Linux 下更关键的是 `libwcocr.so` 和对应运行时路径。
-- 如果以后你希望这个仓库直接帮你拉起 `wcocr-server`，那是下一步的事情；当前 adapter 假设服务已经在本地运行。
+- Linux 下通常不需要 `wxocr.dll`。
+- 这个仓库已经验证过“解压 `.deb` + 编译 `wcocr` 扩展 + 本地 OCR 图片”能跑通。
+- 如果以后你更偏好多进程隔离，也仍然可以单独起 `wcocr-server`，但它不是必须项。
 
 ## 3. 启动服务
 

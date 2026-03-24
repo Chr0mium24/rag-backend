@@ -5,3 +5,6 @@ __pycache__
 *.pyc
 memory/
 *.lock
+.wxocr-build/
+.wxocr-build-venv/
+.wxocr-runtime/
