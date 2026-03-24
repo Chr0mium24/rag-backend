@@ -120,6 +120,26 @@ make run
 make mcp-run
 ```
 
+如果你想一键后台启动整套本地服务（`Qdrant + API/UI + HTTP MCP`）：
+
+```bash
+make bg-up
+```
+
+对应管理命令：
+
+```bash
+make bg-status
+make bg-down
+```
+
+说明：
+
+- `bg-up` 会自动确保本地 `wxocr` 运行时已准备好
+- `Qdrant` 仍然走 Docker
+- API 走宿主机后台进程，日志在 `logs/rag-backend-api.log`
+- PID 文件在 `.run/rag-backend-api.pid`
+
 MCP 接入说明见：
 
 - `MCP.md`

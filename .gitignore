@@ -8,3 +8,5 @@ memory/
 .wxocr-build/
 .wxocr-build-venv/
 .wxocr-runtime/
+.run/
+logs/
