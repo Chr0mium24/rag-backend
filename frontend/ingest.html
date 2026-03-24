@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RAG Console · Ingest</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      window.tailwind = window.tailwind || {};
+      window.tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["Manrope", "ui-sans-serif", "system-ui", "sans-serif"],
+              mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "monospace"],
+            },
+            colors: {
+              accent: {
+                50: "#ecfeff",
+                100: "#cffafe",
+                400: "#22d3ee",
+                500: "#14b8a6",
+                700: "#0f766e",
+              },
+            },
+          },
+        },
+      };
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/ui/styles.css" />
+  </head>
+  <body class="console-grid min-h-screen bg-stone-100 text-neutral-950 antialiased">
+    <main class="mx-auto max-w-[1480px] px-6 pb-12 pt-8 lg:px-10">
+      <header class="border border-neutral-950 bg-neutral-950 text-white">
+        <div class="grid gap-6 px-6 py-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(420px,0.9fr)]">
+          <div>
+            <div class="flex flex-wrap items-center gap-3">
+              <a href="/ui/" class="border border-white/20 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80 transition hover:border-accent-400 hover:text-white">
+                RAG Console
+              </a>
+              <span class="bg-accent-400 px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-950">Ingest</span>
+            </div>
+            <h1 class="mt-4 text-4xl font-extrabold tracking-tight">把文本、链接和文件稳稳写进 RAG</h1>
+            <p class="mt-3 max-w-3xl text-sm leading-7 text-white/70">
+              这一页只做入库。左边适合粘贴文本或链接，右边负责上传文件。写入完成后，页面会直接展示 source 摘要、metadata 和原始返回。
+            </p>
+            <nav class="mt-6 flex flex-wrap gap-2 text-sm">
+              <a href="/ui/" class="border border-white/15 px-3 py-2 text-white/75 transition hover:border-white/35 hover:text-white">总览</a>
+              <a href="/ui/ingest.html" class="nav-link-active border px-3 py-2">入库</a>
+              <a href="/ui/search.html" class="border border-white/15 px-3 py-2 text-white/75 transition hover:border-white/35 hover:text-white">检索</a>
+              <a href="/ui/sources.html" class="border border-white/15 px-3 py-2 text-white/75 transition hover:border-white/35 hover:text-white">Sources</a>
+            </nav>
+          </div>
+
+          <section class="grid gap-4 md:grid-cols-[minmax(0,1fr)_160px]">
+            <div class="border border-white/15 bg-white/5 p-4">
+              <label for="apiKeyInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-white/60">Service Key</label>
+              <input
+                id="apiKeyInput"
+                type="password"
+                placeholder="X-API-Key"
+                class="w-full border border-white/20 bg-neutral-950 px-3 py-3 text-sm text-white outline-none transition focus:border-accent-400"
+              />
+              <p class="mt-3 text-xs leading-6 text-white/55">会保存在浏览器本地，供这几个管理页面共用。</p>
+            </div>
+            <div class="border border-white/15 bg-white/5 p-4">
+              <div class="text-xs font-semibold uppercase tracking-[0.14em] text-white/60">Status</div>
+              <div id="statusText" class="mt-3 text-sm leading-6 text-white/80">准备就绪</div>
+            </div>
+          </section>
+        </div>
+      </header>
+
+      <section class="mt-6 grid gap-4 xl:grid-cols-2">
+        <form class="border border-neutral-300 bg-white p-6">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Text / URL</div>
+              <h2 class="mt-2 text-2xl font-extrabold tracking-tight">文本或链接入库</h2>
+            </div>
+            <div class="border border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-mono text-neutral-500">`POST /v1/rag/ingest`</div>
+          </div>
+          <label for="textInput" class="mb-2 mt-5 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Text or URL</label>
+          <textarea
+            id="textInput"
+            rows="10"
+            placeholder="贴一段文本，或者直接放一个 http(s) 链接。"
+            class="w-full border border-neutral-300 px-3 py-3 text-sm leading-7 outline-none transition focus:border-neutral-900"
+          ></textarea>
+
+          <div class="mt-4 grid gap-4 md:grid-cols-2">
+            <div>
+              <label for="textTitleInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Title</label>
+              <input
+                id="textTitleInput"
+                type="text"
+                placeholder="可选，自定义 source 标题"
+                class="w-full border border-neutral-300 px-3 py-3 text-sm outline-none transition focus:border-neutral-900"
+              />
+            </div>
+            <div>
+              <label for="textSourceIdInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Source ID</label>
+              <input
+                id="textSourceIdInput"
+                type="text"
+                placeholder="可选，手动指定 source_id"
+                class="w-full border border-neutral-300 px-3 py-3 text-sm outline-none transition focus:border-neutral-900"
+              />
+            </div>
+          </div>
+
+          <label for="textMetadataInput" class="mb-2 mt-4 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Metadata JSON</label>
+          <textarea
+            id="textMetadataInput"
+            rows="8"
+            spellcheck="false"
+            class="w-full border border-neutral-300 px-3 py-3 font-mono text-xs outline-none transition focus:border-neutral-900"
+          >{
+  "tags": ["manual"],
+  "owner": "ui"
+}</textarea>
+
+          <div class="mt-4 flex items-center justify-between gap-4">
+            <p class="text-sm text-neutral-500">适合手工录入、粘贴网页文本、补充零散资料。</p>
+            <button id="submitTextBtn" type="button" class="bg-neutral-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800">
+              写入文本
+            </button>
+          </div>
+        </form>
+
+        <form class="border border-neutral-300 bg-white p-6">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">File Upload</div>
+              <h2 class="mt-2 text-2xl font-extrabold tracking-tight">文件入库</h2>
+            </div>
+            <div class="border border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-mono text-neutral-500">pdf / docx / csv / md / html / txt</div>
+          </div>
+
+          <label for="fileInput" class="mt-5 block cursor-pointer border border-dashed border-neutral-300 bg-neutral-50 px-5 py-8 text-center transition hover:border-neutral-900 hover:bg-neutral-100">
+            <span class="block text-sm font-semibold text-neutral-900">点击选择文件</span>
+            <span class="mt-2 block text-xs text-neutral-500">也可以拖拽到系统文件选择器后上传</span>
+            <span id="fileName" class="mt-4 block font-mono text-xs text-neutral-600">尚未选择文件</span>
+          </label>
+          <input id="fileInput" type="file" class="sr-only" />
+
+          <div class="mt-4 grid gap-4 md:grid-cols-2">
+            <div>
+              <label for="fileTitleInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Title</label>
+              <input
+                id="fileTitleInput"
+                type="text"
+                placeholder="可选，覆盖默认文件标题"
+                class="w-full border border-neutral-300 px-3 py-3 text-sm outline-none transition focus:border-neutral-900"
+              />
+            </div>
+            <div>
+              <label for="fileSourceIdInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Source ID</label>
+              <input
+                id="fileSourceIdInput"
+                type="text"
+                placeholder="可选，指定 source_id"
+                class="w-full border border-neutral-300 px-3 py-3 text-sm outline-none transition focus:border-neutral-900"
+              />
+            </div>
+          </div>
+
+          <label for="fileMetadataInput" class="mb-2 mt-4 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Metadata JSON</label>
+          <textarea
+            id="fileMetadataInput"
+            rows="8"
+            spellcheck="false"
+            class="w-full border border-neutral-300 px-3 py-3 font-mono text-xs outline-none transition focus:border-neutral-900"
+          >{
+  "kind": "document",
+  "uploaded_from": "browser"
+}</textarea>
+
+          <div class="mt-4 flex items-center justify-between gap-4">
+            <p class="text-sm text-neutral-500">适合结构化文档和本地资料批量补录。</p>
+            <button id="submitFileBtn" type="button" class="bg-neutral-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800">
+              上传文件
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="mt-6 border border-neutral-300 bg-white p-6">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Result</div>
+            <h2 class="mt-2 text-2xl font-extrabold tracking-tight">写入回显</h2>
+          </div>
+          <p class="max-w-md text-sm leading-7 text-neutral-500">这里会展示 source 摘要、metadata 和原始接口返回，方便你立即确认写入效果。</p>
+        </div>
+        <div id="resultView" class="mt-5">
+          <div class="border border-dashed border-neutral-300 bg-neutral-50 px-5 py-10 text-center">
+            <div class="text-sm font-semibold text-neutral-800">还没有结果</div>
+            <div class="mt-2 text-sm text-neutral-500">提交文本、链接或文件之后，返回内容会出现在这里。</div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/ui/js/ingest.js"></script>
+  </body>
+</html>

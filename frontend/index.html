@@ -10,11 +10,9 @@
       href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
     <script>
-      tailwind.config = {
+      window.tailwind = window.tailwind || {};
+      window.tailwind.config = {
         theme: {
           extend: {
             fontFamily: {
@@ -25,6 +23,7 @@
               accent: {
                 50: "#ecfeff",
                 100: "#cffafe",
+                400: "#22d3ee",
                 500: "#14b8a6",
                 700: "#0f766e",
               },
@@ -33,189 +32,110 @@
         },
       };
     </script>
-    <style>
-      .markdown-content h1,
-      .markdown-content h2,
-      .markdown-content h3 {
-        margin: 0.75rem 0 0.5rem;
-        font-weight: 700;
-        line-height: 1.3;
-      }
-      .markdown-content h1 {
-        font-size: 1.25rem;
-      }
-      .markdown-content h2 {
-        font-size: 1.125rem;
-      }
-      .markdown-content p {
-        margin: 0.5rem 0;
-      }
-      .markdown-content ul,
-      .markdown-content ol {
-        margin: 0.5rem 0;
-        padding-left: 1.25rem;
-      }
-      .markdown-content a {
-        text-decoration: underline;
-      }
-      .markdown-content code {
-        border: 1px solid rgb(229 229 229);
-        background: rgb(250 250 250);
-        padding: 0.1rem 0.3rem;
-        font-family: "JetBrains Mono", ui-monospace, monospace;
-        font-size: 0.82em;
-      }
-      .markdown-content pre {
-        border: 1px solid rgb(229 229 229);
-        background: rgb(245 245 245);
-        padding: 0.75rem;
-        overflow-x: auto;
-      }
-    </style>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/ui/styles.css" />
   </head>
-  <body class="min-h-screen bg-neutral-50 text-neutral-900 antialiased">
-    <main class="mx-auto max-w-[1320px] px-6 pb-12 pt-8 lg:px-10">
-      <header class="mb-8 border-b border-neutral-200 pb-6">
-        <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+  <body class="console-grid min-h-screen bg-stone-100 text-neutral-950 antialiased">
+    <main class="mx-auto max-w-[1360px] px-6 pb-12 pt-8 lg:px-10">
+      <header class="border border-neutral-950 bg-neutral-950 text-white">
+        <div class="grid gap-6 px-6 py-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(300px,0.8fr)]">
           <div>
-            <p class="mb-2 inline-flex items-center gap-2 border border-neutral-900 px-2 py-1 text-[11px] font-semibold tracking-[0.2em]">
+            <p class="inline-flex items-center gap-2 border border-white/20 px-2 py-1 text-[11px] font-semibold tracking-[0.24em] text-white/80">
               <span>RAG</span>
-              <span class="bg-accent-500 px-1.5 py-0.5 text-white">READER</span>
+              <span class="bg-accent-400 px-1.5 py-0.5 text-neutral-950">CONSOLE</span>
             </p>
-            <h1 class="text-3xl font-extrabold tracking-tight">RAG Backend Console</h1>
-            <p class="mt-2 max-w-2xl text-sm text-neutral-500">
-              最小控制台：支持直接上传文本、链接和图片进 RAG。
+            <h1 class="mt-4 text-4xl font-extrabold tracking-tight">多页面 RAG 控制台</h1>
+            <p class="mt-3 max-w-3xl text-sm leading-7 text-white/70">
+              把入库、检索、内容管理拆开。你可以在一页专心写入文本和文件，在另一页做语义检索，再单独进入 Sources 页维护每个 source。
             </p>
           </div>
-          <div class="w-full max-w-sm">
-            <label for="apiKeyInput" class="mb-2 block text-right text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Service Key</label>
+          <div class="border border-white/15 bg-white/5 p-4">
+            <label for="apiKeyInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-white/60">Service Key</label>
             <input
               id="apiKeyInput"
               type="password"
               placeholder="X-API-Key"
-              class="w-full border border-neutral-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-neutral-800"
+              class="w-full border border-white/20 bg-neutral-950 px-3 py-3 text-sm text-white outline-none transition focus:border-accent-400"
             />
-            <p class="mt-2 text-right font-mono text-xs text-neutral-400">/v1/rag/ingest</p>
+            <div class="mt-3 flex items-center justify-between">
+              <span id="apiKeyState" class="border border-amber-200 bg-amber-50 px-2 py-1 font-mono text-[11px] text-amber-700">未设置 API Key</span>
+              <span class="font-mono text-xs text-white/40">/ui</span>
+            </div>
           </div>
         </div>
       </header>
 
-      <section class="mb-6 grid gap-3 sm:grid-cols-3">
-        <article class="border border-neutral-200 bg-white p-4">
-          <div class="mb-3 h-6 w-6 text-neutral-800">
-            <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6 stroke-current" stroke-width="1.7">
-              <path d="M12 4v10"></path>
-              <path d="M8 10l4 4 4-4"></path>
-              <rect x="4" y="16" width="16" height="4" rx="1"></rect>
-            </svg>
-          </div>
-          <h2 class="text-sm font-semibold">RAG Ingest</h2>
-          <p class="mt-1 text-xs text-neutral-500">文本、链接、图片统一入库。链接会自动解析后再切块存储。</p>
-        </article>
-        <article class="border border-neutral-200 bg-white p-4">
-          <div class="mb-3 h-6 w-6 text-neutral-800">
-            <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6 stroke-current" stroke-width="1.7">
-              <rect x="3.5" y="3.5" width="17" height="17" rx="1"></rect>
-              <path d="M7 8h10M7 12h10M7 16h7"></path>
-            </svg>
-          </div>
-          <h2 class="text-sm font-semibold">Text Routing</h2>
-          <p class="mt-1 text-xs text-neutral-500">B 站 / 小红书 / 微信 / 其他 URL（Jina）自动识别。</p>
-        </article>
-        <article class="border border-neutral-200 bg-white p-4">
-          <div class="mb-3 h-6 w-6 text-neutral-800">
-            <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6 stroke-current" stroke-width="1.7">
-              <path d="M4 9.5V6a2 2 0 0 1 2-2h3.5"></path>
-              <path d="M20 14.5V18a2 2 0 0 1-2 2h-3.5"></path>
-              <rect x="4" y="7" width="16" height="10" rx="1"></rect>
-              <path d="M9 11h6M9 13h4"></path>
-            </svg>
-          </div>
-          <h2 class="text-sm font-semibold">JSON Preview</h2>
-          <p class="mt-1 text-xs text-neutral-500">右侧实时渲染结果，并保留原始 JSON。</p>
-        </article>
+      <section class="mt-6 grid gap-4 lg:grid-cols-3">
+        <a
+          data-page-link
+          href="/ui/ingest.html"
+          class="group border border-neutral-300 bg-white p-6 transition hover:border-neutral-950 hover:bg-neutral-50"
+        >
+          <div class="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500">01</div>
+          <h2 class="mt-4 text-2xl font-extrabold tracking-tight">入库</h2>
+          <p class="mt-3 text-sm leading-7 text-neutral-600">
+            统一处理文本、链接和文件入库。适合人工写入、外链解析和本地文件导入。
+          </p>
+          <div class="mt-6 text-sm font-semibold text-cyan-700">进入 Ingest 页</div>
+        </a>
+
+        <a
+          data-page-link
+          href="/ui/search.html"
+          class="group border border-neutral-300 bg-white p-6 transition hover:border-neutral-950 hover:bg-neutral-50"
+        >
+          <div class="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500">02</div>
+          <h2 class="mt-4 text-2xl font-extrabold tracking-tight">检索</h2>
+          <p class="mt-3 text-sm leading-7 text-neutral-600">
+            直接在前端跑语义检索，查看 chunk 命中、分数、source_id 和原始来源链接。
+          </p>
+          <div class="mt-6 text-sm font-semibold text-cyan-700">进入 Search 页</div>
+        </a>
+
+        <a
+          data-page-link
+          href="/ui/sources.html"
+          class="group border border-neutral-300 bg-white p-6 transition hover:border-neutral-950 hover:bg-neutral-50"
+        >
+          <div class="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500">03</div>
+          <h2 class="mt-4 text-2xl font-extrabold tracking-tight">Sources 管理</h2>
+          <p class="mt-3 text-sm leading-7 text-neutral-600">
+            查看 source 列表、进入详情、检查 metadata 和 chunks，并在同页执行更新或删除。
+          </p>
+          <div class="mt-6 text-sm font-semibold text-cyan-700">进入 Sources 页</div>
+        </a>
       </section>
 
-      <section class="space-y-6">
-        <article class="border border-neutral-200 bg-white p-5">
-          <div class="mb-4 flex flex-col gap-1">
-            <h2 class="text-sm font-semibold uppercase tracking-[0.14em] text-neutral-700">RAG Upload</h2>
-            <p class="text-sm text-neutral-500">输入文本或链接，或者上传一张图片。二选一即可。</p>
-          </div>
-          <div class="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-            <div class="space-y-3">
-              <label for="ragTextInput" class="block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Text / Link</label>
-              <textarea
-                id="ragTextInput"
-                rows="6"
-                class="min-h-[160px] w-full border border-neutral-300 px-3 py-3 text-sm outline-none transition focus:border-neutral-800"
-                placeholder="直接输入文本，或粘贴 B站 / 小红书 / 微信 / 网页链接"
-              ></textarea>
-              <p class="font-mono text-xs text-neutral-400">Text 模式下也支持链接和 BV。</p>
+      <section class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
+        <article class="border border-neutral-300 bg-white p-6">
+          <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Current Shape</div>
+          <h2 class="mt-3 text-2xl font-extrabold tracking-tight">现在这套 UI 已经按任务分层</h2>
+          <div class="mt-4 grid gap-3 md:grid-cols-3">
+            <div class="border border-neutral-200 bg-neutral-50 p-4">
+              <div class="text-sm font-semibold">Ingest</div>
+              <div class="mt-2 text-sm text-neutral-600">文本 / 链接 / 文件写入 RAG</div>
             </div>
-            <div class="space-y-3">
-              <div>
-                <label for="ragTitleInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Title</label>
-                <input
-                  id="ragTitleInput"
-                  type="text"
-                  class="w-full border border-neutral-300 px-3 py-3 text-sm outline-none transition focus:border-neutral-800"
-                  placeholder="可选标题"
-                />
-              </div>
-              <div>
-                <label for="ragSourceIdInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Source ID</label>
-                <input
-                  id="ragSourceIdInput"
-                  type="text"
-                  class="w-full border border-neutral-300 px-3 py-3 text-sm outline-none transition focus:border-neutral-800"
-                  placeholder="可选 source_id"
-                />
-              </div>
-              <input id="ragImageInput" type="file" accept="image/*" class="hidden" />
-              <button
-                id="pickRagImageBtn"
-                class="w-full border border-neutral-300 px-4 py-3 text-sm font-semibold text-neutral-800 transition hover:border-neutral-800 hover:bg-neutral-50"
-              >
-                选择图片
-              </button>
-              <p id="ragImageNameLabel" class="truncate font-mono text-xs text-neutral-500"></p>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <button
-                  id="submitRagTextBtn"
-                  class="bg-black px-4 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800"
-                >
-                  入库文本
-                </button>
-                <button
-                  id="submitRagImageBtn"
-                  class="border border-neutral-900 px-4 py-3 text-sm font-semibold text-neutral-900 transition hover:bg-neutral-900 hover:text-white"
-                >
-                  入库图片
-                </button>
-              </div>
+            <div class="border border-neutral-200 bg-neutral-50 p-4">
+              <div class="text-sm font-semibold">Search</div>
+              <div class="mt-2 text-sm text-neutral-600">语义检索与命中检查</div>
+            </div>
+            <div class="border border-neutral-200 bg-neutral-50 p-4">
+              <div class="text-sm font-semibold">Sources</div>
+              <div class="mt-2 text-sm text-neutral-600">source 级管理与清理</div>
             </div>
           </div>
         </article>
 
-        <section class="border border-neutral-200 bg-white">
-          <div class="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-5 py-4">
-            <h2 class="text-sm font-semibold uppercase tracking-[0.14em] text-neutral-700">Response Panel</h2>
-            <span id="statusText" class="ml-auto text-sm text-neutral-500">等待请求</span>
-            <button
-              id="copyJsonBtn"
-              class="border border-neutral-300 px-2 py-1 text-xs font-semibold text-neutral-700 transition hover:border-neutral-800 hover:bg-neutral-50"
-            >
-              复制 JSON
-            </button>
-            <span id="providerTag" class="border border-neutral-300 px-2 py-1 font-mono text-xs text-neutral-600">provider:-</span>
-            <span id="routeTag" class="border border-neutral-300 px-2 py-1 font-mono text-xs text-neutral-600">route:-</span>
-            <span id="warnTag" class="border border-accent-100 bg-accent-50 px-2 py-1 font-mono text-xs text-accent-700">warn:0</span>
-          </div>
-          <div id="resultView" class="space-y-4 p-5"></div>
-        </section>
+        <article class="border border-neutral-300 bg-white p-6">
+          <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Tips</div>
+          <ul class="mt-3 space-y-3 text-sm leading-7 text-neutral-600">
+            <li>建议先在本页填好 API Key，它会自动保存在本地。</li>
+            <li>如果你是先导入内容，再检查质量，就按 Ingest → Search → Sources 走。</li>
+            <li>Sources 页会显示可点击来源链接，方便人工核对原始内容。</li>
+          </ul>
+        </article>
       </section>
     </main>
-    <script type="module" src="/ui/js/main.js"></script>
+    <script type="module" src="/ui/js/home.js"></script>
   </body>
 </html>

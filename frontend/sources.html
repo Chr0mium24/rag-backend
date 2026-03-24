@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RAG Console · Sources</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      window.tailwind = window.tailwind || {};
+      window.tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["Manrope", "ui-sans-serif", "system-ui", "sans-serif"],
+              mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "monospace"],
+            },
+            colors: {
+              accent: {
+                50: "#ecfeff",
+                100: "#cffafe",
+                400: "#22d3ee",
+                500: "#14b8a6",
+                700: "#0f766e",
+              },
+            },
+          },
+        },
+      };
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/ui/styles.css" />
+  </head>
+  <body class="console-grid min-h-screen bg-stone-100 text-neutral-950 antialiased">
+    <main class="mx-auto max-w-[1560px] px-6 pb-12 pt-8 lg:px-10">
+      <header class="border border-neutral-950 bg-neutral-950 text-white">
+        <div class="grid gap-6 px-6 py-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(420px,0.85fr)]">
+          <div>
+            <div class="flex flex-wrap items-center gap-3">
+              <a href="/ui/" class="border border-white/20 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80 transition hover:border-accent-400 hover:text-white">
+                RAG Console
+              </a>
+              <span class="bg-accent-400 px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-950">Sources</span>
+            </div>
+            <h1 class="mt-4 text-4xl font-extrabold tracking-tight">按 source 管理你已经写进库里的内容</h1>
+            <p class="mt-3 max-w-3xl text-sm leading-7 text-white/70">
+              这一页只负责 source 级操作。你可以翻列表、看 metadata、检查 chunk、修改标题和 metadata，也可以直接删除整条 source。
+            </p>
+            <nav class="mt-6 flex flex-wrap gap-2 text-sm">
+              <a href="/ui/" class="border border-white/15 px-3 py-2 text-white/75 transition hover:border-white/35 hover:text-white">总览</a>
+              <a href="/ui/ingest.html" class="border border-white/15 px-3 py-2 text-white/75 transition hover:border-white/35 hover:text-white">入库</a>
+              <a href="/ui/search.html" class="border border-white/15 px-3 py-2 text-white/75 transition hover:border-white/35 hover:text-white">检索</a>
+              <a href="/ui/sources.html" class="nav-link-active border px-3 py-2">Sources</a>
+            </nav>
+          </div>
+
+          <section class="grid gap-4 md:grid-cols-[minmax(0,1fr)_160px]">
+            <div class="border border-white/15 bg-white/5 p-4">
+              <label for="apiKeyInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-white/60">Service Key</label>
+              <input
+                id="apiKeyInput"
+                type="password"
+                placeholder="X-API-Key"
+                class="w-full border border-white/20 bg-neutral-950 px-3 py-3 text-sm text-white outline-none transition focus:border-accent-400"
+              />
+              <p class="mt-3 text-xs leading-6 text-white/55">这里只通过后端 API 管理 source，不直接碰 Qdrant。</p>
+            </div>
+            <div class="border border-white/15 bg-white/5 p-4">
+              <div class="text-xs font-semibold uppercase tracking-[0.14em] text-white/60">Status</div>
+              <div id="statusText" class="mt-3 text-sm leading-6 text-white/80">等待加载</div>
+            </div>
+          </section>
+        </div>
+      </header>
+
+      <section class="mt-6 border border-neutral-300 bg-white p-6">
+        <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+          <div>
+            <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Source Browser</div>
+            <h2 class="mt-2 text-2xl font-extrabold tracking-tight">分页浏览与维护</h2>
+          </div>
+          <div class="flex flex-wrap items-end gap-3">
+            <div>
+              <label for="limitInput" class="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Page Size</label>
+              <input
+                id="limitInput"
+                type="number"
+                min="1"
+                max="100"
+                value="20"
+                class="w-28 border border-neutral-300 px-3 py-3 text-sm outline-none transition focus:border-neutral-900"
+              />
+            </div>
+            <button id="refreshBtn" type="button" class="border border-neutral-300 px-4 py-3 text-sm font-semibold text-neutral-900 transition hover:border-neutral-900 hover:bg-neutral-50">
+              刷新
+            </button>
+            <button id="prevBtn" type="button" class="border border-neutral-300 px-4 py-3 text-sm font-semibold text-neutral-900 transition hover:border-neutral-900 hover:bg-neutral-50">
+              上一页
+            </button>
+            <button id="nextBtn" type="button" class="border border-neutral-300 px-4 py-3 text-sm font-semibold text-neutral-900 transition hover:border-neutral-900 hover:bg-neutral-50">
+              下一页
+            </button>
+            <div id="listMeta" class="border border-neutral-200 bg-neutral-50 px-3 py-3 font-mono text-xs text-neutral-500">0-0 / 0</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="mt-6 grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <aside class="border border-neutral-300 bg-white p-4">
+          <div class="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Sources</div>
+              <h2 class="mt-1 text-xl font-extrabold tracking-tight">Source 列表</h2>
+            </div>
+            <span class="text-xs text-neutral-500">点击左侧切换详情</span>
+          </div>
+          <div id="sourceList" class="space-y-3">
+            <div class="border border-dashed border-neutral-300 bg-neutral-50 px-4 py-8 text-center">
+              <div class="text-sm font-semibold text-neutral-800">还没有 source</div>
+              <div class="mt-2 text-sm text-neutral-500">刷新之后会显示分页列表。</div>
+            </div>
+          </div>
+        </aside>
+
+        <section id="detailView" class="min-h-[480px]">
+          <div class="border border-dashed border-neutral-300 bg-white px-5 py-12 text-center">
+            <div class="text-sm font-semibold text-neutral-800">还没有选中的 source</div>
+            <div class="mt-2 text-sm text-neutral-500">左侧列表加载完成后，点击任意一项即可查看详情。</div>
+          </div>
+        </section>
+      </section>
+    </main>
+    <script type="module" src="/ui/js/sources.js"></script>
+  </body>
+</html>
