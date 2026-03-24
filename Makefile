@@ -1,0 +1,24 @@
+SHELL := /bin/bash
+
+.PHONY: bootstrap up down health run mcp-run setup-mcp
+
+bootstrap:
+	uv sync
+
+up:
+	docker compose up -d qdrant
+
+down:
+	docker compose down
+
+health:
+	bash scripts/check-health.sh
+
+run:
+	uv run uvicorn app.server:app --host 0.0.0.0 --port 8000 --reload
+
+mcp-run:
+	uv run python -m app.mcp_server
+
+setup-mcp:
+	bash scripts/setup-codex-mcp.sh

@@ -1,6 +1,6 @@
-# Spider
+# RAG Backend
 
-统一处理 B 站 / 小红书 / 微信 / OCR 的后端服务，提供 provider 专用 API；内置前端页面仅用于调试。
+面向 AI 和业务系统的知识后端。负责文本/文件入库、检索、source 级增删查改，并提供 B 站 / 小红书 / 微信 / OCR 等文本提取能力。
 
 ## 1. 环境准备
 
@@ -12,6 +12,12 @@
 
 ```bash
 uv sync
+```
+
+如果需要本地 Qdrant：
+
+```bash
+make up
 ```
 
 ## 2. 配置
@@ -28,6 +34,9 @@ cp .env.example .env
 - `XHS_COOKIES`
 - `BILI_COOKIE`
 - `JINA_API_KEY`（如需 Jina）
+- `QDRANT_URL` / `QDRANT_API_KEY` / `QDRANT_COLLECTION`
+- `EMBEDDING_MODEL`（默认 `sentence-transformers/all-MiniLM-L6-v2`）
+- `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP`（可选）
 
 3. 非敏感 provider 配置在：
 - `config/adapters.json`（如 `wechat.base_url`, `jina.base_url`）
@@ -38,10 +47,22 @@ cp .env.example .env
 uv run uvicorn app.server:app --host 0.0.0.0 --port 8000 --reload
 ```
 
+或直接：
+
+```bash
+make run
+```
+
 启动后：
 - API 文档：`http://127.0.0.1:8000/docs`
 - 前端页面：`http://127.0.0.1:8000/ui`
 - 健康检查：`http://127.0.0.1:8000/healthz`
+
+如果要给 AI 走 MCP：
+
+```bash
+make mcp-run
+```
 
 ### 前端说明（调试用）
 
@@ -114,6 +135,17 @@ curl -X POST "http://127.0.0.1:8000/v1/config/cookies" \
 
 curl -X GET "http://127.0.0.1:8000/v1/config/cookies" \
   -H "X-API-Key: your_service_key"
+
+curl -X GET "http://127.0.0.1:8000/v1/config/cookies/validate" \
+  -H "X-API-Key: your_service_key"
+
+curl -X GET "http://127.0.0.1:8000/v1/config/cookies/validate?provider=bili" \
+  -H "X-API-Key: your_service_key"
+
+curl -X POST "http://127.0.0.1:8000/v1/config/cookies/login" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your_service_key" \
+  -d '{"provider":"bili","cookie":"SESSDATA=...; bili_jct=...; ..."}'
 ```
 
 单条抓取（XHS 笔记）：
@@ -123,6 +155,64 @@ curl -X POST "http://127.0.0.1:8000/v1/xhs/note" \
   -H "Content-Type: application/json" \
   -H "X-API-Key: your_service_key" \
   -d '{"note_url":"https://www.xiaohongshu.com/explore/<note_id>?xsec_token=<token>&xsec_source=pc_user"}'
+```
+
+RAG 入库（纯文本，`multipart/form-data`）：
+
+```bash
+curl -X POST "http://127.0.0.1:8000/v1/rag/ingest" \
+  -H "X-API-Key: your_service_key" \
+  -F 'text=这里是一段要写入 RAG 的文本' \
+  -F 'title=manual-note' \
+  -F 'source_id=note-001'
+```
+
+RAG 入库（文件自动转文本，支持 `txt/md/json/csv/pdf/docx/图片 OCR`）：
+
+```bash
+curl -X POST "http://127.0.0.1:8000/v1/rag/ingest" \
+  -H "X-API-Key: your_service_key" \
+  -F 'file=@./mytest/image.png' \
+  -F 'title=ocr-image'
+```
+
+RAG 检索：
+
+```bash
+curl -X POST "http://127.0.0.1:8000/v1/rag/search" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your_service_key" \
+  -d '{"query":"图片里写了什么","limit":5}'
+```
+
+RAG source 列表：
+
+```bash
+curl -X GET "http://127.0.0.1:8000/v1/rag/sources?limit=20&offset=0" \
+  -H "X-API-Key: your_service_key"
+```
+
+RAG source 详情：
+
+```bash
+curl -X GET "http://127.0.0.1:8000/v1/rag/sources/note-001" \
+  -H "X-API-Key: your_service_key"
+```
+
+RAG source 更新：
+
+```bash
+curl -X PATCH "http://127.0.0.1:8000/v1/rag/sources/note-001" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your_service_key" \
+  -d '{"title":"updated-title","metadata":{"tag":"manual"},"replace_metadata":false}'
+```
+
+RAG source 删除：
+
+```bash
+curl -X DELETE "http://127.0.0.1:8000/v1/rag/sources/note-001" \
+  -H "X-API-Key: your_service_key"
 ```
 
 调试用统一路由（不建议业务依赖）：
@@ -139,3 +229,12 @@ curl -X POST "http://127.0.0.1:8000/debug/v1/process_text" \
 - `401 Unauthorized`：检查 `X-API-Key` 和 `.env` 的 `APP_API_KEYS` 是否匹配。
 - `503 Service auth not configured`：未配置 `APP_API_KEYS`。
 - 上传文件报 multipart 错误：执行 `uv sync` 安装依赖后重试。
+- RAG 首次入库较慢：需要首次下载 embedding 模型到本地缓存。
+
+## 6. 本地工具
+
+- `Makefile`：统一了 `make up`、`make down`、`make health`、`make run`、`make mcp-run`、`make setup-mcp`
+- `docker-compose.yml`：启动带 API key 的本地 Qdrant
+- `scripts/check-health.sh`：检查本地 Qdrant 健康状态
+- `scripts/setup-codex-mcp.sh`：向 `~/.codex/config.toml` 追加 Qdrant MCP 配置
+- `MCP.md`：Qdrant MCP 和项目 MCP 说明

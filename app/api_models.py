@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 class HealthResponse(BaseModel):
     ok: bool = True
-    service: str = "spider-app"
+    service: str = "rag-backend"
 
 
 class ProcessTextRequest(BaseModel):
@@ -78,9 +78,29 @@ class OCRUrlRequest(BaseModel):
     url: str = Field(..., min_length=1, description="Image URL for OCR.")
 
 
+class RAGSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, description="Search query.")
+    limit: int = Field(default=5, ge=1, le=20, description="Max chunks to return.")
+    source_id: str | None = Field(default=None, description="Optional source filter.")
+
+
+class RAGSourceUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1, description="Optional new source title.")
+    metadata: dict | None = Field(default=None, description="Optional metadata patch or replacement.")
+    replace_metadata: bool = Field(
+        default=False,
+        description="If true, replace metadata instead of merging it.",
+    )
+
+
 class ProviderCookieSetRequest(BaseModel):
     provider: Literal["xhs", "bili"] = Field(..., description="Provider key.")
     cookie: str = Field(..., min_length=1, description="Raw cookie string.")
+
+
+class ProviderCookieLoginRequest(BaseModel):
+    provider: Literal["xhs", "bili"] = Field(..., description="Provider key.")
+    cookie: str = Field(..., min_length=1, description="Raw cookie string to validate and store.")
 
 
 class ProviderCookieClearRequest(BaseModel):

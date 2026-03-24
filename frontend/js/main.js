@@ -2,7 +2,7 @@ import { processFile, processText } from "./api.js";
 import { assertDomReady, dom } from "./dom.js";
 import { renderMessage, renderResult, setLoading, setStatus } from "./render.js";
 
-const API_KEY_STORAGE_KEY = "spider_ui_api_key";
+const API_KEY_STORAGE_KEY = "rag_backend_ui_api_key";
 let latestResult = null;
 
 function getApiKey() {

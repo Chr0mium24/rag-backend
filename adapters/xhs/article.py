@@ -1,11 +1,5 @@
 from __future__ import annotations
 
-import importlib
-import os
-import sys
-import threading
-import types
-from pathlib import Path
 from typing import Any, Callable, Literal, TypedDict
 from urllib.parse import parse_qs, urlparse
 
@@ -13,13 +7,11 @@ from adapters.common import (
     AdapterConfigError,
     AdapterInputError,
     AdapterResponseError,
-    ensure_vendor_on_path,
     get_env,
 )
+from adapters.xhs.runtime import get_xhs_apis, init_xhs_runtime as _init_xhs_runtime
 
 XHS_COOKIES_ENV = "XHS_COOKIES"
-_XHS_INIT_LOCK = threading.Lock()
-_XHS_INITIALIZED = False
 
 
 class XHSNoteInfo(TypedDict):
@@ -91,6 +83,16 @@ class XHSUserCollectsPayload(TypedDict):
     route: Literal["collects"]
     warnings: list[str]
     data: XHSUserNotesData
+
+
+class XHSCookieValidationResult(TypedDict, total=False):
+    provider: Literal["xhs"]
+    configured: bool
+    valid: bool
+    status: Literal["missing", "valid", "invalid", "error"]
+    detail: str
+    account: dict[str, Any]
+    code: int | None
 
 
 def _is_http_url(value: str) -> bool:
@@ -272,97 +274,6 @@ def _build_user_note_item(raw: dict[str, Any]) -> XHSUserNoteItem:
     }
 
 
-def _load_xhs_util_module(vendor_dir: Path) -> None:
-    module_name = "xhs_utils.xhs_util"
-    if module_name in sys.modules:
-        return
-
-    module_path = vendor_dir / "xhs_utils" / "xhs_util.py"
-    if not module_path.exists():
-        raise AdapterConfigError(
-            message="xhs util module file not found",
-            provider="xhs",
-            operation="load_runtime",
-            details={"path": str(module_path)},
-        )
-
-    xs_path = (vendor_dir / "static" / "xhs_xs_xsc_56.js").as_posix()
-    xray_path = (vendor_dir / "static" / "xhs_xray.js").as_posix()
-    crypto_js_path = (vendor_dir / "node_modules" / "crypto-js").as_posix()
-    pack1_path = (vendor_dir / "static" / "xhs_xray_pack1.js").as_posix()
-    pack2_path = (vendor_dir / "static" / "xhs_xray_pack2.js").as_posix()
-    source = module_path.read_text(encoding="utf-8")
-    xs_replacement = (
-        f"open(r'{xs_path}', 'r', encoding='utf-8').read()"
-        f".replace('require(\"crypto-js\")', 'require(\"{crypto_js_path}\")')"
-    )
-    xray_replacement = (
-        f"open(r'{xray_path}', 'r', encoding='utf-8').read()"
-        f".replace(\"require('../static/xhs_xray_pack1.js');\", \"require('{pack1_path}');\")"
-        f".replace(\"require('./static/xhs_xray_pack1.js');\", \"require('{pack1_path}');\")"
-        f".replace(\"require('../static/xhs_xray_pack2.js');\", \"require('{pack2_path}');\")"
-        f".replace(\"require('./static/xhs_xray_pack2.js');\", \"require('{pack2_path}');\")"
-    )
-    source = source.replace(
-        "open(r'../static/xhs_xs_xsc_56.js', 'r', encoding='utf-8').read()",
-        xs_replacement,
-    )
-    source = source.replace(
-        "open(r'static/xhs_xs_xsc_56.js', 'r', encoding='utf-8').read()",
-        xs_replacement,
-    )
-    source = source.replace(
-        "open(r'../static/xhs_xray.js', 'r', encoding='utf-8').read()",
-        xray_replacement,
-    )
-    source = source.replace(
-        "open(r'static/xhs_xray.js', 'r', encoding='utf-8').read()",
-        xray_replacement,
-    )
-
-    module = types.ModuleType(module_name)
-    module.__file__ = str(module_path)
-    module.__package__ = "xhs_utils"
-    sys.modules[module_name] = module
-    exec(compile(source, str(module_path), "exec"), module.__dict__)
-
-
-def _init_xhs_runtime(vendor_dir: Path) -> None:
-    global _XHS_INITIALIZED
-    if _XHS_INITIALIZED:
-        return
-
-    with _XHS_INIT_LOCK:
-        if _XHS_INITIALIZED:
-            return
-        node_modules = vendor_dir / "node_modules"
-        if not node_modules.exists():
-            raise AdapterConfigError(
-                message="xhs node_modules not found, run npm install in vendors/xhs",
-                provider="xhs",
-                operation="init_runtime",
-                details={"node_modules": str(node_modules)},
-            )
-        existing_node_path = os.getenv("NODE_PATH", "")
-        node_path_items = [item for item in existing_node_path.split(os.pathsep) if item]
-        node_modules_str = str(node_modules)
-        if node_modules_str not in node_path_items:
-            node_path_items.insert(0, node_modules_str)
-            os.environ["NODE_PATH"] = os.pathsep.join(node_path_items)
-        try:
-            importlib.import_module("xhs_utils")
-            _load_xhs_util_module(vendor_dir)
-            importlib.import_module("apis.xhs_pc_apis")
-        except Exception as exc:  # noqa: BLE001
-            raise AdapterConfigError(
-                message="Failed to initialize xhs vendor runtime",
-                provider="xhs",
-                operation="init_runtime",
-                details={"vendor_dir": str(vendor_dir), "error": str(exc)},
-            ) from exc
-        _XHS_INITIALIZED = True
-
-
 def _page_fetch_user_notes(
     xhs_apis: Any,
     user_id: str,
@@ -446,11 +357,7 @@ def _collect_user_notes(
             details={"limit": limit},
         )
 
-    vendor_dir = ensure_vendor_on_path("xhs")
-    _init_xhs_runtime(vendor_dir)
-    from apis.xhs_pc_apis import XHS_Apis
-
-    xhs_apis = XHS_Apis()
+    xhs_apis = get_xhs_apis()
     user_id = _extract_user_id_from_user_url(user_url)
     query = parse_qs(urlparse(user_url).query)
     xsec_token = ((query.get("xsec_token") or [""])[0] or "").strip()
@@ -526,11 +433,7 @@ def get_xhs_note_info(
             operation="get_note_info",
         )
 
-    vendor_dir = ensure_vendor_on_path("xhs")
-    _init_xhs_runtime(vendor_dir)
-    from apis.xhs_pc_apis import XHS_Apis
-
-    xhs_apis = XHS_Apis()
+    xhs_apis = get_xhs_apis()
     success, msg, note_data = xhs_apis.get_note_info(note_url, cookies, proxies)
     if not success:
         raise AdapterResponseError(
@@ -696,3 +599,84 @@ def get_xhs_user_collects_payload(
             limit=limit,
         ),
     }
+
+
+def validate_xhs_cookie(
+    cookies_str: str | None = None,
+    proxies: dict[str, str] | None = None,
+) -> XHSCookieValidationResult:
+    cookies = (cookies_str or get_env(XHS_COOKIES_ENV, "") or "").strip()
+    if not cookies:
+        return {
+            "provider": "xhs",
+            "configured": False,
+            "valid": False,
+            "status": "missing",
+            "detail": f"Missing {XHS_COOKIES_ENV}.",
+            "account": {},
+            "code": None,
+        }
+
+    try:
+        xhs_apis = get_xhs_apis()
+        success, msg, data = xhs_apis.get_user_self_info2(cookies, proxies)
+        if not success:
+            success, msg, data = xhs_apis.get_user_self_info(cookies, proxies)
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "provider": "xhs",
+            "configured": True,
+            "valid": False,
+            "status": "error",
+            "detail": str(exc),
+            "account": {},
+            "code": None,
+        }
+
+    payload = data if isinstance(data, dict) else {}
+    body = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    valid = bool(success)
+
+    account = _extract_xhs_self_account(body)
+    return {
+        "provider": "xhs",
+        "configured": True,
+        "valid": valid,
+        "status": "valid" if valid else "invalid",
+        "detail": str(msg or ("ok" if valid else "cookie invalid")),
+        "account": account,
+        "code": payload.get("code") if isinstance(payload.get("code"), int) else None,
+    }
+
+
+def _extract_xhs_self_account(data: dict[str, Any]) -> dict[str, Any]:
+    candidates = [
+        data,
+        data.get("user"),
+        data.get("user_info"),
+        data.get("basic_info"),
+    ]
+    account: dict[str, Any] = {}
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        user_id = item.get("user_id") or item.get("userid") or item.get("id")
+        if isinstance(user_id, str) and user_id:
+            account["user_id"] = user_id
+            account["homepage"] = f"https://www.xiaohongshu.com/user/profile/{user_id}"
+            break
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        nickname = item.get("nickname") or item.get("name") or item.get("nick_name")
+        if isinstance(nickname, str) and nickname:
+            account["nickname"] = nickname
+            break
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        red_id = item.get("red_id") or item.get("redId")
+        if isinstance(red_id, str) and red_id:
+            account["red_id"] = red_id
+            break
+    return account

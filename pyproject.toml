@@ -1,7 +1,7 @@
 [project]
-name = "spider"
+name = "rag-backend"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI-friendly knowledge backend with ingestion, retrieval, provider adapters, and MCP."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -9,7 +9,11 @@ dependencies = [
     "fastapi>=0.116.1",
     "httpx>=0.28.1",
     "loguru>=0.7.3",
+    "mcp[cli]>=1.0.0",
+    "pypdf>=5.4.0",
     "python-multipart>=0.0.20",
+    "python-docx>=1.1.2",
+    "qdrant-client[fastembed]>=1.14.2",
     "requests>=2.32.5",
     "uvicorn>=0.35.0",
 ]

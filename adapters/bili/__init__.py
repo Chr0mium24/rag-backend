@@ -4,15 +4,16 @@ from importlib import import_module
 from typing import Any
 
 _EXPORT_MAP = {
-    "get_video_payload": ("adapters.bili.subtitle", "get_video_payload"),
-    "get_video_subtitle": ("adapters.bili.subtitle", "get_video_subtitle"),
-    "get_video_subtitle_text": ("adapters.bili.subtitle", "get_video_subtitle_text"),
-    "get_author_videos": ("adapters.bili.subtitle", "get_author_videos"),
-    "get_author_videos_payload": ("adapters.bili.subtitle", "get_author_videos_payload"),
-    "get_favorite_folders": ("adapters.bili.subtitle", "get_favorite_folders"),
-    "get_favorite_folders_payload": ("adapters.bili.subtitle", "get_favorite_folders_payload"),
-    "get_favorite_folder_content": ("adapters.bili.subtitle", "get_favorite_folder_content"),
-    "get_favorite_folder_content_payload": ("adapters.bili.subtitle", "get_favorite_folder_content_payload"),
+    "get_video_payload": ("adapters.bili.video", "get_video_payload"),
+    "get_video_subtitle": ("adapters.bili.video", "get_video_subtitle"),
+    "get_video_subtitle_text": ("adapters.bili.video", "get_video_subtitle_text"),
+    "get_author_videos": ("adapters.bili.favorites", "get_author_videos"),
+    "get_author_videos_payload": ("adapters.bili.favorites", "get_author_videos_payload"),
+    "get_favorite_folders": ("adapters.bili.favorites", "get_favorite_folders"),
+    "get_favorite_folders_payload": ("adapters.bili.favorites", "get_favorite_folders_payload"),
+    "get_favorite_folder_content": ("adapters.bili.favorites", "get_favorite_folder_content"),
+    "get_favorite_folder_content_payload": ("adapters.bili.favorites", "get_favorite_folder_content_payload"),
+    "validate_bili_cookie": ("adapters.bili.auth", "validate_bili_cookie"),
 }
 
 __all__ = list(_EXPORT_MAP.keys())

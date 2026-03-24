@@ -12,6 +12,7 @@ _EXPORT_MAP = {
     "get_xhs_user_likes_payload": ("adapters.xhs.article", "get_xhs_user_likes_payload"),
     "get_xhs_user_collects": ("adapters.xhs.article", "get_xhs_user_collects"),
     "get_xhs_user_collects_payload": ("adapters.xhs.article", "get_xhs_user_collects_payload"),
+    "validate_xhs_cookie": ("adapters.xhs.article", "validate_xhs_cookie"),
 }
 
 __all__ = list(_EXPORT_MAP.keys())

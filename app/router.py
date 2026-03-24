@@ -3,11 +3,12 @@ from __future__ import annotations
 from io import BytesIO
 import re
 from typing import Any
-from urllib.parse import urlparse
 
-import adapters
 from adapters.common.errors import AdapterError, AdapterInputError
+from adapters.ocr import ocr_text_from_file, ocr_text_from_url
+from adapters.xhs import get_xhs_note_payload
 
+from app.input_registry import build_processors
 from app.schemas import (
     AppErrorPayload,
     AppFailurePayload,
@@ -19,66 +20,7 @@ from app.schemas import (
 )
 
 BVID_PATTERN = re.compile(r"^BV[a-zA-Z0-9]{10}$")
-IMAGE_SUFFIXES = (
-    ".jpg",
-    ".jpeg",
-    ".png",
-    ".webp",
-    ".bmp",
-    ".gif",
-    ".tif",
-    ".tiff",
-)
-AUTHOR_BILI_PAGE_SIZE = 50
-AUTHOR_XHS_LIMIT = 100
-
-
-def _is_http_url(value: str) -> bool:
-    parsed = urlparse(value)
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
-
-
-def _looks_like_image_url(value: str) -> bool:
-    parsed = urlparse(value)
-    path = (parsed.path or "").lower()
-    if path.endswith(IMAGE_SUFFIXES):
-        return True
-    host = (parsed.netloc or "").lower()
-    if "xhscdn.com" in host:
-        return True
-    return False
-
-
-def _is_bili_author_url(value: str) -> bool:
-    parsed = urlparse(value)
-    host = (parsed.netloc or "").lower()
-    if "space.bilibili.com" in host:
-        return True
-    path = parsed.path or ""
-    return "/space/" in path
-
-
-def _is_xhs_user_url(value: str) -> bool:
-    parsed = urlparse(value)
-    path = (parsed.path or "").strip("/")
-    return "/user/profile/" in f"/{path}/"
-
-
-def _guess_route(raw: str) -> tuple[ProviderOrUnknown, str]:
-    if _is_http_url(raw):
-        host = (urlparse(raw).netloc or "").lower()
-        if "bilibili.com" in host or "b23.tv" in host:
-            return "bili", "author" if _is_bili_author_url(raw) else "url"
-        if "xiaohongshu.com" in host or "xhslink.com" in host:
-            return "xhs", "author" if _is_xhs_user_url(raw) else "url"
-        if "mp.weixin.qq.com" in host:
-            return "wechat", "url"
-        if _looks_like_image_url(raw):
-            return "ocr", "url"
-        return "jina", "url"
-    if BVID_PATTERN.fullmatch(raw):
-        return "bili", "bvid"
-    return "unknown", "text"
+URL_PROCESSORS, TEXT_PROCESSORS = build_processors(BVID_PATTERN)
 
 
 def _adapter_error_payload(exc: Exception) -> AppErrorPayload:
@@ -135,8 +77,8 @@ def _failure(
     }
 
 
-def _handle_xhs_with_image_ocr(raw: str) -> AppSuccessPayload:
-    payload = adapters.get_xhs_note_payload(raw)
+def handle_xhs_with_image_ocr(raw: str) -> AppSuccessPayload:
+    payload = get_xhs_note_payload(raw)
     data = dict(payload["data"])
     warnings = list(payload.get("warnings", []))
     image_ocr_items: list[OCRImageItem] = []
@@ -146,7 +88,7 @@ def _handle_xhs_with_image_ocr(raw: str) -> AppSuccessPayload:
         if not isinstance(image_url, str) or not image_url.strip():
             continue
         try:
-            ocr_text = adapters.ocr_text_from_url(image_url)
+            ocr_text = ocr_text_from_url(image_url)
             image_ocr_items.append({"url": image_url, "ok": True, "text": ocr_text})
             if ocr_text:
                 text_parts.append(ocr_text)
@@ -174,9 +116,18 @@ def _handle_xhs_with_image_ocr(raw: str) -> AppSuccessPayload:
     )
 
 
+def _select_processor(raw: str):
+    for processor in URL_PROCESSORS:
+        if processor.matches(raw):
+            return processor
+    for processor in TEXT_PROCESSORS:
+        if processor.matches(raw):
+            return processor
+    return None
+
+
 def process_text(text: str) -> AppResult:
     raw = text.strip()
-    guessed_provider, guessed_route = _guess_route(raw)
 
     if not raw:
         exc = AdapterInputError(
@@ -191,80 +142,24 @@ def process_text(text: str) -> AppResult:
             exc=exc,
         )
 
+    processor = _select_processor(raw)
+    guessed_provider: ProviderOrUnknown = processor.provider if processor else "unknown"
+    guessed_route = processor.route if processor else "text"
+
     try:
-        if _is_http_url(raw):
-            host = (urlparse(raw).netloc or "").lower()
-            if "bilibili.com" in host or "b23.tv" in host:
-                payload = (
-                    adapters.get_author_videos_payload(raw, page_size=AUTHOR_BILI_PAGE_SIZE)
-                    if _is_bili_author_url(raw)
-                    else adapters.get_video_payload(raw)
-                )
-                return _success(
-                    provider="bili",
-                    input_text=raw,
-                    route=payload.get("route", "url"),
-                    data=dict(payload["data"]),
-                    warnings=list(payload.get("warnings", [])),
-                )
-            if "xiaohongshu.com" in host or "xhslink.com" in host:
-                if _is_xhs_user_url(raw):
-                    payload = adapters.get_xhs_user_notes_payload(raw, limit=AUTHOR_XHS_LIMIT)
-                    return _success(
-                        provider="xhs",
-                        input_text=raw,
-                        route=payload.get("route", "author"),
-                        data=dict(payload["data"]),
-                        warnings=list(payload.get("warnings", [])),
-                    )
-                return _handle_xhs_with_image_ocr(raw)
-            if "mp.weixin.qq.com" in host:
-                payload = adapters.get_wechat_article_payload(raw, fmt="json")
-                return _success(
-                    provider="wechat",
-                    input_text=raw,
-                    route=payload.get("route", "url"),
-                    data=dict(payload["data"]),
-                    warnings=list(payload.get("warnings", [])),
-                )
-            if _looks_like_image_url(raw):
-                ocr_text = adapters.ocr_text_from_url(raw)
-                return _success(
-                    provider="ocr",
-                    input_text=raw,
-                    route="url",
-                    data={"text": ocr_text},
-                )
-            payload = adapters.get_jina_url_payload(raw)
-            return _success(
-                provider="jina",
-                input_text=raw,
-                route=payload.get("route", "url"),
-                data=dict(payload["data"]),
-                warnings=list(payload.get("warnings", [])),
+        if processor is None:
+            raise AdapterInputError(
+                message="Unsupported text input.",
+                provider="app",
+                operation="process_text",
+                details={
+                    "hint": (
+                        "expect bilibili video/bvid/space url, "
+                        "xhs note/user url, wechat url, image url, or generic http/https url"
+                    ),
+                },
             )
-
-        if BVID_PATTERN.fullmatch(raw):
-            payload = adapters.get_video_payload(raw)
-            return _success(
-                provider="bili",
-                input_text=raw,
-                route=payload.get("route", "bvid"),
-                data=dict(payload["data"]),
-                warnings=list(payload.get("warnings", [])),
-            )
-
-        raise AdapterInputError(
-            message="Unsupported text input.",
-            provider="app",
-            operation="process_text",
-            details={
-                "hint": (
-                    "expect bilibili video/bvid/space url, "
-                    "xhs note/user url, wechat url, image url, or generic http/https url"
-                ),
-            },
-        )
+        return processor.process(raw)
     except Exception as exc:  # noqa: BLE001
         return _failure(
             provider=guessed_provider,
@@ -295,7 +190,7 @@ def process_file(file_name: str, file_bytes: bytes) -> AppResult:
         )
 
     try:
-        text = adapters.ocr_text_from_file(BytesIO(file_bytes))
+        text = ocr_text_from_file(BytesIO(file_bytes))
         return _success(
             provider="ocr",
             input_text=name,

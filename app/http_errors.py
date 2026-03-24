@@ -1,0 +1,43 @@
+from __future__ import annotations
+
+from fastapi import HTTPException, status
+
+from adapters.common.errors import (
+    AdapterConfigError,
+    AdapterError,
+    AdapterInputError,
+    AdapterRequestError,
+    AdapterResponseError,
+)
+
+
+def adapter_error_detail(exc: Exception) -> dict:
+    if isinstance(exc, AdapterError):
+        return {
+            "type": type(exc).__name__,
+            "provider": exc.provider,
+            "operation": exc.operation,
+            "message": exc.message,
+            "details": exc.details,
+        }
+    return {
+        "type": type(exc).__name__,
+        "provider": None,
+        "operation": None,
+        "message": str(exc),
+        "details": {},
+    }
+
+
+def to_http_exception(exc: Exception) -> HTTPException:
+    if isinstance(exc, AdapterInputError):
+        code = status.HTTP_400_BAD_REQUEST
+    elif isinstance(exc, AdapterConfigError):
+        code = status.HTTP_503_SERVICE_UNAVAILABLE
+    elif isinstance(exc, (AdapterRequestError, AdapterResponseError)):
+        code = status.HTTP_502_BAD_GATEWAY
+    elif isinstance(exc, AdapterError):
+        code = status.HTTP_400_BAD_REQUEST
+    else:
+        code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    return HTTPException(status_code=code, detail=adapter_error_detail(exc))
