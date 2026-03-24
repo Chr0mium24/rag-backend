@@ -93,6 +93,16 @@ class RAGSourceUpdateRequest(BaseModel):
     )
 
 
+class MemoryReplaceRequest(BaseModel):
+    content: str = Field(default="", description="Full markdown content to store.")
+    title: str | None = Field(default=None, min_length=1, description="Optional display title.")
+
+
+class MemoryAppendRequest(BaseModel):
+    content: str = Field(..., min_length=1, description="Markdown content to append.")
+    heading: str | None = Field(default=None, min_length=1, description="Optional markdown section heading.")
+
+
 class ProviderCookieSetRequest(BaseModel):
     provider: Literal["xhs", "bili"] = Field(..., description="Provider key.")
     cookie: str = Field(..., min_length=1, description="Raw cookie string.")

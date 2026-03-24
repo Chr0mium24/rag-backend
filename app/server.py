@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.routes.cookies import router as cookies_router
 from app.routes.debug import router as debug_router
+from app.routes.memory import router as memory_router
 from app.routes.providers import router as providers_router
 from app.routes.rag import router as rag_router
 from app.routes.system import router as system_router
@@ -22,6 +23,7 @@ def create_app() -> FastAPI:
     app.include_router(system_router)
     app.include_router(providers_router)
     app.include_router(rag_router)
+    app.include_router(memory_router)
     app.include_router(cookies_router)
     app.include_router(debug_router)
 
