@@ -107,8 +107,7 @@ uv run python -m app.mcp_server
 - `BILI_COOKIE`
 - `XHS_COOKIES`
 - `JINA_API_KEY`
-- `BAIDU_OCR_API_KEY`
-- `BAIDU_OCR_SECRET_KEY`
+- `WXOCR_SERVER_URL`
 
 ### Tool Details
 

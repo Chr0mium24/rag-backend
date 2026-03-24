@@ -4,10 +4,10 @@ from importlib import import_module
 from typing import Any
 
 _EXPORT_MAP = {
-    "ocr_text_from_file": ("adapters.ocr.baidu", "ocr_text_from_file"),
-    "ocr_text_from_path": ("adapters.ocr.baidu", "ocr_text_from_path"),
-    "ocr_text_from_url": ("adapters.ocr.baidu", "ocr_text_from_url"),
-    "ocr_text_from_base64": ("adapters.ocr.baidu", "ocr_text_from_base64"),
+    "ocr_text_from_file": ("adapters.ocr.wxocr", "ocr_text_from_file"),
+    "ocr_text_from_path": ("adapters.ocr.wxocr", "ocr_text_from_path"),
+    "ocr_text_from_url": ("adapters.ocr.wxocr", "ocr_text_from_url"),
+    "ocr_text_from_base64": ("adapters.ocr.wxocr", "ocr_text_from_base64"),
 }
 
 __all__ = list(_EXPORT_MAP.keys())

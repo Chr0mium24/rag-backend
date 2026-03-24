@@ -39,7 +39,7 @@ cp .env.example .env
 
 2. 编辑 `.env`（至少配置以下项）：
 - `APP_API_KEYS`：服务鉴权 key（可多个，逗号分隔）
-- `BAIDU_OCR_API_KEY` / `BAIDU_OCR_SECRET_KEY`
+- `WXOCR_SERVER_URL`：本地 `wxocr` HTTP 服务地址，默认 `http://127.0.0.1:8080/ocr`
 - `XHS_COOKIES`
 - `BILI_COOKIE`
 - `JINA_API_KEY`（如需 Jina）
@@ -49,6 +49,49 @@ cp .env.example .env
 
 3. 非敏感 provider 配置在：
 - `config/adapters.json`（如 `wechat.base_url`, `jina.base_url`）
+
+## 2.1 本地 OCR（wxocr，Linux）
+
+项目现在不再调用远程 OCR API，OCR 走本地 `wxocr` 服务。
+
+代码侧只依赖：
+
+- `WXOCR_SERVER_URL`
+
+也就是说，这个仓库不会去修改 `vendors/wechat-ocr` 里的源文件，只会把它当本地依赖能力来消费。
+
+Linux/WSL 下通常需要准备的是：
+
+- `libwcocr.so`
+- `wxocr` 可执行文件，一般类似 `/opt/wechat/wxocr`
+- WeChat runtime 目录，一般类似 `/opt/wechat`
+
+如果你已经把 `wcocr-server` 单独跑起来了，这个项目只需要知道它的地址，不需要额外把 `dll` 放进 Python 项目里。
+
+一个典型的 Linux 启动方式类似：
+
+```bash
+cd vendors/wechat-ocr/wcocr-server
+cargo build --release
+
+WCOCR_LIB_PATH=/path/to/libwcocr.so \
+./target/release/wcocr-server \
+  --ocr-exe /opt/wechat/wxocr \
+  --wechat-dir /opt/wechat \
+  --port 8080
+```
+
+然后在项目 `.env` 里配置：
+
+```bash
+WXOCR_SERVER_URL=http://127.0.0.1:8080/ocr
+```
+
+注意：
+
+- 在你当前这台 Linux/WSL 机器上，一般不是补 `wxocr.dll`。
+- `wxocr.dll` 是 Windows 侧常见产物；Linux 下更关键的是 `libwcocr.so` 和对应运行时路径。
+- 如果以后你希望这个仓库直接帮你拉起 `wcocr-server`，那是下一步的事情；当前 adapter 假设服务已经在本地运行。
 
 ## 3. 启动服务
 
