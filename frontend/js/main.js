@@ -1,4 +1,4 @@
-import { ingestRag, processFile, processText } from "./api.js";
+import { ingestRag } from "./api.js";
 import { assertDomReady, dom } from "./dom.js";
 import { renderMessage, renderResult, setLoading, setStatus } from "./render.js";
 
@@ -53,55 +53,6 @@ async function copyLatestJson() {
   } catch {
     setStatus(dom, "复制失败");
     flashCopyButton("失败");
-  }
-}
-
-async function handleProcessText() {
-  const text = dom.textInput.value.trim();
-  if (!text) {
-    latestResult = null;
-    renderMessage(dom, "请输入文本内容", "warn");
-    return;
-  }
-
-  latestResult = null;
-  setLoading(dom, true);
-  setStatus(dom, "请求中...");
-  try {
-    const response = await processText(text, getApiKey());
-    if (!response.ok) {
-      latestResult = { status: response.status, body: response.payload };
-      renderMessage(dom, `${response.status}: ${JSON.stringify(response.payload)}`, "error");
-      return;
-    }
-    latestResult = response.payload;
-    renderResult(dom, response.payload);
-  } catch (err) {
-    latestResult = null;
-    renderMessage(dom, String(err), "error");
-  } finally {
-    setLoading(dom, false);
-  }
-}
-
-async function handleProcessFile(file) {
-  latestResult = null;
-  setLoading(dom, true);
-  setStatus(dom, "上传并处理文件中...");
-  try {
-    const response = await processFile(file, getApiKey());
-    if (!response.ok) {
-      latestResult = { status: response.status, body: response.payload };
-      renderMessage(dom, `${response.status}: ${JSON.stringify(response.payload)}`, "error");
-      return;
-    }
-    latestResult = response.payload;
-    renderResult(dom, response.payload);
-  } catch (err) {
-    latestResult = null;
-    renderMessage(dom, String(err), "error");
-  } finally {
-    setLoading(dom, false);
   }
 }
 
@@ -175,17 +126,10 @@ function bindEvents() {
     window.localStorage.setItem(API_KEY_STORAGE_KEY, getApiKey());
   });
 
-  dom.submitTextBtn.addEventListener("click", handleProcessText);
   dom.submitRagTextBtn.addEventListener("click", handleRagTextIngest);
   dom.submitRagImageBtn.addEventListener("click", async () => {
     const file = dom.ragImageInput.files?.[0];
     await handleRagImageIngest(file);
-  });
-  dom.textInput.addEventListener("keydown", async (event) => {
-    const isSubmitKey = (event.metaKey || event.ctrlKey) && event.key === "Enter";
-    if (!isSubmitKey) return;
-    event.preventDefault();
-    await handleProcessText();
   });
   dom.ragTextInput.addEventListener("keydown", async (event) => {
     const isSubmitKey = (event.metaKey || event.ctrlKey) && event.key === "Enter";
@@ -194,7 +138,6 @@ function bindEvents() {
     await handleRagTextIngest();
   });
 
-  dom.pickFileBtn.addEventListener("click", () => dom.fileInput.click());
   dom.pickRagImageBtn.addEventListener("click", () => dom.ragImageInput.click());
   dom.copyJsonBtn.addEventListener("click", copyLatestJson);
   dom.resultView.addEventListener("click", async (event) => {
@@ -227,12 +170,6 @@ function bindEvents() {
         copyBtn.textContent = originalLabel;
       }, 1000);
     }
-  });
-  dom.fileInput.addEventListener("change", async () => {
-    const file = dom.fileInput.files?.[0];
-    if (!file) return;
-    dom.fileNameLabel.textContent = file.name;
-    await handleProcessFile(file);
   });
   dom.ragImageInput.addEventListener("change", () => {
     const file = dom.ragImageInput.files?.[0];

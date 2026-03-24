@@ -53,12 +53,15 @@ export function setStatus(dom, text) {
 }
 
 export function setLoading(dom, loading) {
-  dom.submitTextBtn.disabled = loading;
-  dom.pickFileBtn.disabled = loading;
-  dom.submitTextBtn.classList.toggle("opacity-50", loading);
-  dom.submitTextBtn.classList.toggle("cursor-not-allowed", loading);
-  dom.pickFileBtn.classList.toggle("opacity-50", loading);
-  dom.pickFileBtn.classList.toggle("cursor-not-allowed", loading);
+  dom.submitRagTextBtn.disabled = loading;
+  dom.submitRagImageBtn.disabled = loading;
+  dom.pickRagImageBtn.disabled = loading;
+  dom.submitRagTextBtn.classList.toggle("opacity-50", loading);
+  dom.submitRagTextBtn.classList.toggle("cursor-not-allowed", loading);
+  dom.submitRagImageBtn.classList.toggle("opacity-50", loading);
+  dom.submitRagImageBtn.classList.toggle("cursor-not-allowed", loading);
+  dom.pickRagImageBtn.classList.toggle("opacity-50", loading);
+  dom.pickRagImageBtn.classList.toggle("cursor-not-allowed", loading);
 }
 
 function setMeta(dom, result) {
