@@ -41,3 +41,18 @@ export async function processFile(file, apiKey) {
   });
   return parseResponse(response);
 }
+
+export async function ingestRag({ text, file, title, sourceId }, apiKey) {
+  const form = new FormData();
+  if (text?.trim()) form.append("text", text.trim());
+  if (file) form.append("file", file, file.name);
+  if (title?.trim()) form.append("title", title.trim());
+  if (sourceId?.trim()) form.append("source_id", sourceId.trim());
+
+  const response = await fetch("/v1/rag/ingest", {
+    method: "POST",
+    headers: getAuthHeaders(apiKey),
+    body: form,
+  });
+  return parseResponse(response);
+}

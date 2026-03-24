@@ -256,13 +256,73 @@ function renderRaw(obj) {
   `;
 }
 
+function renderRagIngestResult(result) {
+  const metadata = result.metadata || {};
+  const summary = metadata.source_summary || {};
+  const metadataJson = JSON.stringify(metadata, null, 2);
+
+  const facts = [
+    ["source_id", result.source_id],
+    ["collection", result.collection],
+    ["title", result.title],
+    ["source_type", result.source_type],
+    ["chunk_count", result.chunk_count],
+    ["content_length", result.content_length],
+  ]
+    .filter(([, value]) => value !== null && value !== undefined && value !== "")
+    .map(
+      ([key, value]) =>
+        `<span class="border border-neutral-300 px-2 py-1 font-mono text-neutral-700">${escapeHtml(key)}:${escapeHtml(value)}</span>`
+    )
+    .join("");
+
+  const summaryHtml = Object.entries(summary)
+    .map(([key, value]) => {
+      const normalized =
+        typeof value === "string"
+          ? value
+          : Array.isArray(value) || typeof value === "object"
+            ? JSON.stringify(value, null, 2)
+            : String(value);
+      return `
+        <div class="border border-neutral-200 bg-neutral-50 p-3">
+          <div class="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">${escapeHtml(key)}</div>
+          <div class="whitespace-pre-wrap break-words text-sm text-neutral-800">${escapeHtml(normalized)}</div>
+        </div>
+      `;
+    })
+    .join("");
+
+  return `
+    <div class="border border-neutral-200 p-4">
+      <div class="text-lg font-bold tracking-tight">RAG Ingest Result</div>
+      <div class="mt-3 flex flex-wrap gap-2 text-xs">${facts}</div>
+      ${
+        Object.keys(summary).length
+          ? `<div class="mt-4 grid gap-3">${summaryHtml}</div>`
+          : `<div class="mt-4 border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-500">本次没有结构化摘要，已按普通文本/文件入库。</div>`
+      }
+      <details class="mt-4 border border-neutral-200 p-4">
+        <summary class="cursor-pointer text-sm font-semibold text-neutral-700">Metadata</summary>
+        ${renderCopyableDarkBlock(metadataJson, "max-h-72")}
+      </details>
+    </div>
+  `;
+}
+
 export function renderResult(dom, result) {
   setStatus(dom, result.ok ? "成功" : "失败");
   setMeta(dom, result);
   const cards = [];
 
   if (result.ok) {
-    cards.push(renderProviderData(result));
+    if ("provider" in result) {
+      cards.push(renderProviderData(result));
+    } else if ("source_id" in result && "collection" in result) {
+      cards.push(renderRagIngestResult(result));
+    } else {
+      cards.push(`<div class="border border-neutral-200 p-4 text-sm text-neutral-700">请求成功</div>`);
+    }
     if (Array.isArray(result.warnings) && result.warnings.length > 0) {
       cards.push(`
         <div class="border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">

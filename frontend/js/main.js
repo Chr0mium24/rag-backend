@@ -1,4 +1,4 @@
-import { processFile, processText } from "./api.js";
+import { ingestRag, processFile, processText } from "./api.js";
 import { assertDomReady, dom } from "./dom.js";
 import { renderMessage, renderResult, setLoading, setStatus } from "./render.js";
 
@@ -105,6 +105,70 @@ async function handleProcessFile(file) {
   }
 }
 
+function getRagPayload() {
+  return {
+    text: dom.ragTextInput.value.trim(),
+    title: dom.ragTitleInput.value.trim(),
+    sourceId: dom.ragSourceIdInput.value.trim(),
+  };
+}
+
+async function handleRagTextIngest() {
+  const payload = getRagPayload();
+  if (!payload.text) {
+    latestResult = null;
+    renderMessage(dom, "请输入文本或链接", "warn");
+    return;
+  }
+
+  latestResult = null;
+  setLoading(dom, true);
+  setStatus(dom, "入库文本中...");
+  try {
+    const response = await ingestRag(payload, getApiKey());
+    if (!response.ok) {
+      latestResult = { status: response.status, body: response.payload };
+      renderMessage(dom, `${response.status}: ${JSON.stringify(response.payload)}`, "error");
+      return;
+    }
+    latestResult = response.payload;
+    renderResult(dom, response.payload);
+  } catch (err) {
+    latestResult = null;
+    renderMessage(dom, String(err), "error");
+  } finally {
+    setLoading(dom, false);
+  }
+}
+
+async function handleRagImageIngest(file) {
+  if (!file) {
+    latestResult = null;
+    renderMessage(dom, "请选择图片文件", "warn");
+    return;
+  }
+
+  const payload = getRagPayload();
+  latestResult = null;
+  setLoading(dom, true);
+  setStatus(dom, "入库图片中...");
+  try {
+    const response = await ingestRag({ ...payload, file }, getApiKey());
+    if (!response.ok) {
+      latestResult = { status: response.status, body: response.payload };
+      renderMessage(dom, `${response.status}: ${JSON.stringify(response.payload)}`, "error");
+      return;
+    }
+    latestResult = response.payload;
+    renderResult(dom, response.payload);
+  } catch (err) {
+    latestResult = null;
+    renderMessage(dom, String(err), "error");
+  } finally {
+    setLoading(dom, false);
+  }
+}
+
 function bindEvents() {
   dom.apiKeyInput.value = window.localStorage.getItem(API_KEY_STORAGE_KEY) || "";
   dom.apiKeyInput.addEventListener("change", () => {
@@ -112,14 +176,26 @@ function bindEvents() {
   });
 
   dom.submitTextBtn.addEventListener("click", handleProcessText);
+  dom.submitRagTextBtn.addEventListener("click", handleRagTextIngest);
+  dom.submitRagImageBtn.addEventListener("click", async () => {
+    const file = dom.ragImageInput.files?.[0];
+    await handleRagImageIngest(file);
+  });
   dom.textInput.addEventListener("keydown", async (event) => {
     const isSubmitKey = (event.metaKey || event.ctrlKey) && event.key === "Enter";
     if (!isSubmitKey) return;
     event.preventDefault();
     await handleProcessText();
   });
+  dom.ragTextInput.addEventListener("keydown", async (event) => {
+    const isSubmitKey = (event.metaKey || event.ctrlKey) && event.key === "Enter";
+    if (!isSubmitKey) return;
+    event.preventDefault();
+    await handleRagTextIngest();
+  });
 
   dom.pickFileBtn.addEventListener("click", () => dom.fileInput.click());
+  dom.pickRagImageBtn.addEventListener("click", () => dom.ragImageInput.click());
   dom.copyJsonBtn.addEventListener("click", copyLatestJson);
   dom.resultView.addEventListener("click", async (event) => {
     const target = event.target;
@@ -157,6 +233,10 @@ function bindEvents() {
     if (!file) return;
     dom.fileNameLabel.textContent = file.name;
     await handleProcessFile(file);
+  });
+  dom.ragImageInput.addEventListener("change", () => {
+    const file = dom.ragImageInput.files?.[0];
+    dom.ragImageNameLabel.textContent = file ? file.name : "";
   });
 }
 
