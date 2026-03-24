@@ -133,6 +133,14 @@ make bg-status
 make bg-down
 ```
 
+或者直接用仓库根目录脚本：
+
+```bash
+./run.sh start
+./run.sh status
+./run.sh stop
+```
+
 说明：
 
 - `bg-up` 会自动确保本地 `wxocr` 运行时已准备好
