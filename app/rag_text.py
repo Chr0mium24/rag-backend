@@ -8,8 +8,12 @@ from html import unescape
 from html.parser import HTMLParser
 from io import BytesIO, StringIO
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
+from llama_index.core.node_parser import SentenceSplitter
+from llama_index.core.schema import Document as LlamaDocument
+from llama_index.readers.file import CSVReader, DocxReader, FlatReader, HTMLTagReader, MarkdownReader, PDFReader
 from docx import Document as DocxDocument
 from pypdf import PdfReader
 
@@ -153,21 +157,54 @@ def extract_text_from_file(
         content = ocr_text_from_file(BytesIO(file_bytes))
     elif suffix == ".pdf":
         parser = "pdf"
-        content = _extract_pdf_text(file_bytes)
+        content = _extract_llama_reader_text(
+            file_bytes=file_bytes,
+            suffix=suffix,
+            reader=PDFReader(),
+            fallback=_extract_pdf_text,
+        )
     elif suffix == ".docx":
         parser = "docx"
-        content = _extract_docx_text(file_bytes)
+        content = _extract_llama_reader_text(
+            file_bytes=file_bytes,
+            suffix=suffix,
+            reader=DocxReader(),
+            fallback=_extract_docx_text,
+        )
     elif suffix in {".json", ".jsonl"}:
         parser = "json"
         content = _extract_json_text(file_bytes, suffix=suffix)
     elif suffix == ".csv":
         parser = "csv"
-        content = _extract_csv_text(file_bytes)
+        content = _extract_llama_reader_text(
+            file_bytes=file_bytes,
+            suffix=suffix,
+            reader=CSVReader(),
+            fallback=_extract_csv_text,
+        )
+    elif suffix in {".md", ".markdown"}:
+        parser = "markdown"
+        content = _extract_llama_reader_text(
+            file_bytes=file_bytes,
+            suffix=suffix,
+            reader=MarkdownReader(),
+            fallback=lambda raw: _decode_text_bytes(raw),
+        )
     elif suffix in {".html", ".htm"} or (content_type or "").startswith("text/html"):
         parser = "html"
-        content = _extract_html_text(file_bytes)
+        content = _extract_llama_reader_text(
+            file_bytes=file_bytes,
+            suffix=suffix or ".html",
+            reader=HTMLTagReader(tag="body"),
+            fallback=_extract_html_text,
+        )
     elif suffix in TEXT_SUFFIXES or (content_type or "").startswith("text/"):
-        content = _decode_text_bytes(file_bytes)
+        content = _extract_llama_reader_text(
+            file_bytes=file_bytes,
+            suffix=suffix or ".txt",
+            reader=FlatReader(),
+            fallback=_decode_text_bytes,
+        )
     else:
         content = _decode_text_bytes(file_bytes)
         if not content.strip():
@@ -196,27 +233,19 @@ def chunk_text(text: str, *, chunk_size: int, chunk_overlap: int) -> list[str]:
     normalized = _normalize_text(text)
     if not normalized:
         return []
-    if len(normalized) <= chunk_size:
+    safe_chunk_size = max(1, chunk_size)
+    if len(normalized) <= safe_chunk_size:
         return [normalized]
 
-    chunks: list[str] = []
-    start = 0
-    text_length = len(normalized)
-    overlap = max(0, min(chunk_overlap, chunk_size - 1))
-
-    while start < text_length:
-        end = min(text_length, start + chunk_size)
-        chunk = normalized[start:end].strip()
-        if chunk:
-            chunks.append(chunk)
-        if end >= text_length:
-            break
-        next_start = end - overlap
-        if next_start <= start:
-            next_start = end
-        start = next_start
-
-    return chunks
+    splitter = SentenceSplitter(
+        chunk_size=safe_chunk_size,
+        chunk_overlap=max(0, min(chunk_overlap, safe_chunk_size - 1)),
+        tokenizer=list,
+        chunking_tokenizer_fn=list,
+        include_metadata=False,
+        include_prev_next_rel=False,
+    )
+    return [_normalize_text(chunk) for chunk in splitter.split_text(normalized) if chunk.strip()]
 
 
 def _should_route_text(value: str) -> bool:
@@ -243,6 +272,42 @@ def _extract_pdf_text(file_bytes: bytes) -> str:
 def _extract_docx_text(file_bytes: bytes) -> str:
     doc = DocxDocument(BytesIO(file_bytes))
     parts = [paragraph.text.strip() for paragraph in doc.paragraphs if paragraph.text.strip()]
+    return "\n\n".join(parts)
+
+
+def _extract_llama_reader_text(
+    *,
+    file_bytes: bytes,
+    suffix: str,
+    reader: Any,
+    fallback: Any,
+) -> str:
+    temp_path: Path | None = None
+    try:
+        with NamedTemporaryFile(suffix=suffix or ".tmp", delete=False) as temp_file:
+            temp_file.write(file_bytes)
+            temp_path = Path(temp_file.name)
+
+        documents = reader.load_data(temp_path)
+        content = _join_llama_documents(documents)
+        if content.strip():
+            return content
+    except Exception:
+        pass
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+    return fallback(file_bytes)
+
+
+def _join_llama_documents(documents: list[LlamaDocument]) -> str:
+    parts: list[str] = []
+    for document in documents:
+        text = getattr(document, "text", "") or document.get_content()
+        text = text.strip()
+        if text:
+            parts.append(text)
     return "\n\n".join(parts)
 
 

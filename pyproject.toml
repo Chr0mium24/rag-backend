@@ -16,4 +16,8 @@ dependencies = [
     "qdrant-client[fastembed]>=1.14.2",
     "requests>=2.32.5",
     "uvicorn>=0.35.0",
+    "llama-index-core>=0.14.18",
+    "llama-index-vector-stores-qdrant>=0.10.0",
+    "llama-index-readers-file>=0.6.0",
+    "llama-index-embeddings-fastembed>=0.6.0",
 ]

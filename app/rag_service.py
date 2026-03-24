@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
+from llama_index.embeddings.fastembed import FastEmbedEmbedding
 from qdrant_client import QdrantClient, models
 
 from adapters.common import get_env
@@ -75,29 +76,29 @@ class RAGService:
             wait=True,
         )
 
-        payloads: list[dict[str, Any]] = []
-        vectors: list[models.Document] = []
-        ids: list[str] = []
+        embeddings = self._embedding.get_text_embedding_batch(chunks, show_progress=False)
+        points: list[models.PointStruct] = []
 
-        for index, chunk in enumerate(chunks):
+        for index, (chunk, embedding) in enumerate(zip(chunks, embeddings, strict=True)):
             chunk_id = str(uuid5(NAMESPACE_URL, f"{source_id}:{index}:{chunk}"))
-            ids.append(chunk_id)
-            vectors.append(models.Document(text=chunk, model=self.embedding_model))
-            payloads.append(
-                {
-                    **payload_base,
-                    "document": chunk,
-                    "chunk_index": index,
-                    "chunk_count": len(chunks),
-                    "char_count": len(chunk),
-                }
+            points.append(
+                models.PointStruct(
+                    id=chunk_id,
+                    vector=embedding,
+                    payload={
+                        **payload_base,
+                        "document": chunk,
+                        "chunk_index": index,
+                        "chunk_count": len(chunks),
+                        "char_count": len(chunk),
+                    },
+                )
             )
 
-        self._client.upload_collection(
+        self._client.upsert(
             collection_name=self.collection_name,
-            vectors=vectors,
-            payload=payloads,
-            ids=ids,
+            points=points,
+            wait=True,
         )
 
         return {
@@ -118,9 +119,10 @@ class RAGService:
         if not normalized_query:
             raise RAGServiceError("query is empty")
 
+        query_vector = self._embedding.get_query_embedding(normalized_query)
         response = self._client.query_points(
             collection_name=self.collection_name,
-            query=models.Document(text=normalized_query, model=self.embedding_model),
+            query=query_vector,
             query_filter=_source_filter(source_id) if source_id else None,
             limit=limit,
             with_payload=True,
@@ -260,14 +262,36 @@ class RAGService:
 
     def _ensure_collection(self) -> None:
         if self._client.collection_exists(self.collection_name):
+            self._validate_collection_vector_size()
             return
         self._client.create_collection(
             collection_name=self.collection_name,
             vectors_config=models.VectorParams(
-                size=self._client.get_embedding_size(self.embedding_model),
+                size=self._embedding_dimension,
                 distance=models.Distance.COSINE,
             ),
         )
+
+    @cached_property
+    def _embedding(self) -> FastEmbedEmbedding:
+        return FastEmbedEmbedding(model_name=self.embedding_model)
+
+    @cached_property
+    def _embedding_dimension(self) -> int:
+        return len(self._embedding.get_text_embedding("dimension probe"))
+
+    def _validate_collection_vector_size(self) -> None:
+        collection_info = self._client.get_collection(self.collection_name)
+        vectors_config = collection_info.config.params.vectors
+        if isinstance(vectors_config, dict):
+            raise RAGServiceError("named vectors are not supported by the current RAG collection")
+        actual_size = int(vectors_config.size)
+        if actual_size != self._embedding_dimension:
+            raise RAGServiceError(
+                "existing Qdrant collection vector size "
+                f"({actual_size}) does not match embedding model '{self.embedding_model}' "
+                f"dimension ({self._embedding_dimension})"
+            )
 
     def _collect_source_summaries(self) -> list[dict[str, Any]]:
         seen: dict[str, dict[str, Any]] = {}
