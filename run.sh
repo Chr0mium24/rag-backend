@@ -11,6 +11,7 @@ Usage:
   ./run.sh status
   ./run.sh stop
   ./run.sh restart
+  ./run.sh clear-db
   ./run.sh wxocr-setup
   ./run.sh wxocr-test
 
@@ -19,6 +20,7 @@ Commands:
   status       Show qdrant status, API health, and recent log lines
   stop         Stop the local API process and qdrant container
   restart      Restart the local stack
+  clear-db     Delete the configured Qdrant collection after confirmation
   wxocr-setup  Prepare local wxocr runtime and Python extension
   wxocr-test   Run a local OCR smoke test against the sample image
 EOF
@@ -44,6 +46,9 @@ case "$COMMAND" in
   restart)
     bash scripts/stop-local.sh
     exec bash scripts/start-local.sh
+    ;;
+  clear-db)
+    exec bash scripts/clear-db.sh
     ;;
   wxocr-setup)
     exec bash scripts/setup-wxocr-linux.sh
