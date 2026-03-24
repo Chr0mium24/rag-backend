@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import sys
 
-from app.router import process_text
+from app.provider_service import get_provider_service
 
 
 def main() -> None:
@@ -12,7 +12,7 @@ def main() -> None:
         raise SystemExit(2)
 
     text = sys.argv[1]
-    result = process_text(text)
+    result = get_provider_service().process_text(text)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

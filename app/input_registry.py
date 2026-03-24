@@ -8,7 +8,7 @@ from adapters.bili import get_author_videos_payload, get_video_payload
 from adapters.jina import get_jina_url_payload
 from adapters.ocr import ocr_text_from_url
 from adapters.wechat import get_wechat_article_payload
-from adapters.xhs import get_xhs_note_payload, get_xhs_user_notes_payload
+from adapters.xhs import get_xhs_user_notes_payload
 from app.schemas import AppSuccessPayload, ProviderKind
 
 AUTHOR_BILI_PAGE_SIZE = 50
@@ -97,12 +97,6 @@ def process_xhs_author(raw: str) -> AppSuccessPayload:
     return _payload_success(provider="xhs", input_text=raw, payload=payload, default_route="author")
 
 
-def process_xhs_note(raw: str) -> AppSuccessPayload:
-    from app.router import handle_xhs_with_image_ocr
-
-    return handle_xhs_with_image_ocr(raw)
-
-
 def process_wechat_article(raw: str) -> AppSuccessPayload:
     payload = get_wechat_article_payload(raw, fmt="json")
     return _payload_success(provider="wechat", input_text=raw, payload=payload, default_route="url")
@@ -124,7 +118,11 @@ def process_jina_url(raw: str) -> AppSuccessPayload:
     return _payload_success(provider="jina", input_text=raw, payload=payload, default_route="url")
 
 
-def build_processors(bvid_pattern) -> tuple[list[InputProcessor], list[InputProcessor]]:
+def build_processors(
+    bvid_pattern,
+    *,
+    process_xhs_note: Callable[[str], AppSuccessPayload],
+) -> tuple[list[InputProcessor], list[InputProcessor]]:
     url_processors = [
         InputProcessor(
             provider="bili",

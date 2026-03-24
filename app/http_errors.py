@@ -41,3 +41,22 @@ def to_http_exception(exc: Exception) -> HTTPException:
     else:
         code = status.HTTP_500_INTERNAL_SERVER_ERROR
     return HTTPException(status_code=code, detail=adapter_error_detail(exc))
+
+
+def message_http_exception(status_code: int, message: str, **extra: object) -> HTTPException:
+    detail = {"message": message}
+    detail.update(extra)
+    return HTTPException(status_code=status_code, detail=detail)
+
+
+def service_http_exception(
+    exc: Exception,
+    *,
+    default_status: int = status.HTTP_400_BAD_REQUEST,
+    not_found_status: int | None = None,
+) -> HTTPException:
+    message = str(exc)
+    status_code = default_status
+    if not_found_status is not None and "not found" in message.lower():
+        status_code = not_found_status
+    return message_http_exception(status_code, message)

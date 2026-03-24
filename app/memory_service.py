@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
@@ -201,6 +202,11 @@ class MarkdownMemoryService:
         return self.sessions_dir / f"{quote(normalized, safe='._-')}.md"
 
 
+@lru_cache(maxsize=1)
+def get_memory_service() -> MarkdownMemoryService:
+    return MarkdownMemoryService()
+
+
 def _split_frontmatter(raw: str) -> tuple[dict[str, Any], str]:
     if not raw.startswith("---\n"):
         return {}, raw.strip()
@@ -245,4 +251,3 @@ def _string_or_none(value: Any) -> str | None:
 
 def _now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-
