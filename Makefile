@@ -15,7 +15,7 @@ health:
 	bash scripts/check-health.sh
 
 run:
-	uv run uvicorn app.server:app --host 0.0.0.0 --port 8000 --reload
+	uv run python -m uvicorn app.server:app --host 0.0.0.0 --port 8000 --reload
 
 mcp-run:
 	uv run python -m app.mcp_server
