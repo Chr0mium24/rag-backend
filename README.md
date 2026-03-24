@@ -52,7 +52,7 @@ Linux 下 OCR 使用本地 `wxocr` 运行时和 `wcocr` Python 扩展。
 一键准备：
 
 ```bash
-./rag.sh wxocr-setup
+./scripts/rag.sh wxocr-setup
 ```
 
 这会完成：
@@ -70,7 +70,7 @@ WXOCR_MODULE_DIR=.wxocr-build
 快速测试：
 
 ```bash
-./rag.sh wxocr-test
+./scripts/rag.sh wxocr-test
 ```
 
 ## 4. 启动服务
@@ -78,9 +78,9 @@ WXOCR_MODULE_DIR=.wxocr-build
 推荐直接使用统一脚本：
 
 ```bash
-./rag.sh start
-./rag.sh status
-./rag.sh stop
+./scripts/rag.sh start
+./scripts/rag.sh status
+./scripts/rag.sh stop
 ```
 
 `start` 会启动：
@@ -245,13 +245,13 @@ curl -X GET "http://127.0.0.1:8000/v1/config/cookies" \
 ## 7. 常见命令
 
 ```bash
-./rag.sh start
-./rag.sh status
-./rag.sh stop
-./rag.sh restart
-./rag.sh clear-db
-./rag.sh wxocr-setup
-./rag.sh wxocr-test
+./scripts/rag.sh start
+./scripts/rag.sh status
+./scripts/rag.sh stop
+./scripts/rag.sh restart
+./scripts/rag.sh clear-db
+./scripts/rag.sh wxocr-setup
+./scripts/rag.sh wxocr-test
 make up
 make health
 make mcp-run

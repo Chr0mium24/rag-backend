@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMMAND="${1:-}"
 
 usage() {
   cat <<'EOF'
 Usage:
-  ./rag.sh start
-  ./rag.sh status
-  ./rag.sh stop
-  ./rag.sh restart
-  ./rag.sh clear-db
-  ./rag.sh wxocr-setup
-  ./rag.sh wxocr-test
+  ./scripts/rag.sh start
+  ./scripts/rag.sh status
+  ./scripts/rag.sh stop
+  ./scripts/rag.sh restart
+  ./scripts/rag.sh clear-db
+  ./scripts/rag.sh wxocr-setup
+  ./scripts/rag.sh wxocr-test
 
 Commands:
   start        Start qdrant and the local API/UI/MCP backend in background
